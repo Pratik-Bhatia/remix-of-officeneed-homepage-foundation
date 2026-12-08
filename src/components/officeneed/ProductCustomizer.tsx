@@ -5,6 +5,7 @@ import { trackGoogleBeginCheckout } from "@/lib/google-analytics";
 import { toast } from "sonner";
 import { useCartStore, quantityRuleScopeKey } from "@/stores/cartStore";
 import { useB2BStore, getEffectiveCompanyLocationId } from "@/stores/b2bStore";
+import { getCustomerToken } from "@/lib/customer";
 import { processLogoServer } from "@/lib/image-processing.functions";
 ﻿import { useState, useRef, useEffect, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -1236,6 +1237,14 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
         return;
       }
 
+      const customerToken = getCustomerToken();
+      if (!customerToken) {
+        e.target.value = "";
+        toast.info("Please sign in to upload your logo.");
+        window.dispatchEvent(new CustomEvent("open-auth-modal"));
+        return;
+      }
+
       setLogoUploadError(null);
       setLogoFile(file);
       setLogo(url);
@@ -1253,7 +1262,7 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
         
         setIsProcessingLaser(true);
         try {
-          const res = await processLogoServer({ data: { imageBase64: base64 } });
+          const res = await processLogoServer({ data: { imageBase64: base64, customerAccessToken: customerToken } });
           if (!res.success) {
             console.error("API returned error:", res.error);
             toast.error("API Error: " + res.error);
