@@ -1,0 +1,1 @@
+DROP POLICY IF EXISTS "Public can read corporate quote assets" ON storage.objects;

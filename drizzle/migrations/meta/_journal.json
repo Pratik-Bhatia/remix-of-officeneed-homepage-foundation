@@ -85,6 +85,13 @@
       "when": 1793173418764,
       "tag": "0011_add_review_images",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796722054473,
+      "tag": "0012_make_quote_assets_private",
+      "breakpoints": true
     }
   ]
 }
