@@ -2,7 +2,15 @@ import { Plus, Minus } from "lucide-react";
 import type { Product } from "@/lib/products";
 import { resolveFragranceInformation } from "@/lib/fragrance-information";
 
-export function ProductInformation({ product: sourceProduct }: { product: Product }) {
+export function ProductInformation({
+  product: sourceProduct,
+  replacementPolicy,
+}: {
+  product: Product;
+  /** Content of the REPLACEMENT POLICY section (built by the product page for
+   *  this product's category); placed right after PRODUCT DETAILS. */
+  replacementPolicy?: React.ReactNode;
+}) {
   const isFragrance = sourceProduct.category === "Fragrance Gifting";
   // Derive on every current-product render, including static-product fallback;
   // no local parsed state can leak across navigation or source updates.
@@ -148,6 +156,15 @@ export function ProductInformation({ product: sourceProduct }: { product: Produc
     });
   }
 
+  // 8. REPLACEMENT POLICY -- directly below PRODUCT DETAILS (built-in or a
+  // metafield section of that name), or last when there is none.
+  if (replacementPolicy) {
+    const after = sections.map((s) => s.title).lastIndexOf("PRODUCT DETAILS");
+    const policy = { title: "REPLACEMENT POLICY", content: replacementPolicy };
+    if (after === -1) sections.push(policy);
+    else sections.splice(after + 1, 0, policy);
+  }
+
   if (sections.length === 0) return null;
 
   return (
@@ -160,7 +177,7 @@ export function ProductInformation({ product: sourceProduct }: { product: Produc
         // No `open` prop: every accordion, including Description, starts
         // closed. Previously `open={idx === 0}` forced whichever section
         // happened to be first (always Description) open on every page load.
-        <details key={idx} className="group border-b border-border/60 py-5">
+        <details key={section.title + idx} className="group border-b border-border/60 py-5">
           <summary className="flex cursor-pointer items-center justify-between text-[11px] font-medium tracking-[0.15em] uppercase text-foreground list-none outline-none focus-visible:ring-1">
             {section.title}
             <span className="text-muted-foreground group-open:hidden">

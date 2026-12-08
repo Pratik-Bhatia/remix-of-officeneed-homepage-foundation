@@ -11,6 +11,7 @@ import { formatMoney } from "@/lib/shopify";
 import { CartLineItem } from "@/components/officeneed/CartLineItem";
 import { CartProfileLinks } from "@/components/officeneed/CartProfileLinks";
 import { DiscountCodeInput } from "@/components/officeneed/DiscountCodeInput";
+import { PrepaidCheckoutAssurance } from "@/components/officeneed/PrepaidCheckoutAssurance";
 import { CartCouponOffer } from "@/components/officeneed/CartCouponOffer";
 import { DeliveryAddressSelector } from "@/components/officeneed/DeliveryAddressSelector";
 import { CartLineSkeleton, LoadingRegion } from "@/components/officeneed/skeletons";
@@ -205,6 +206,7 @@ function CartPage() {
                   >
                     {isLoading || isSyncing || preparing ? <Loader2 className="size-4 animate-spin" /> : "Checkout"}
                   </button>
+                  <PrepaidCheckoutAssurance />
                 </div>
 
                 <div className="border-t border-border pt-8">

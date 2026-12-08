@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { TAXONOMY } from "@/lib/taxonomy";
 // Imported (not served from /public) so the build gives them hashed /assets/
 // URLs, which the host serves with long-lived immutable caching.
@@ -73,6 +73,51 @@ const ROTATE_MS = 6000;
 const PRELOAD_LEAD_MS = 3000;
 const MANUAL_WAIT_MS = 2500;
 
+// useLayoutEffect warns during SSR; on the server there is nothing to measure.
+const useIsomorphicLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * Keeps `--hero-top` on the hero equal to its distance from the top of the
+ * document (announcement bar + navbar), so the hero fills exactly the rest of
+ * the first screen: height = 100svh - --hero-top. The CSS fallback on the
+ * section already matches the usual header heights, so the server-rendered
+ * hero is correctly sized before this runs; this only corrects for any other
+ * header height (e.g. a wrapped announcement bar) and follows later changes.
+ */
+function useHeroTopOffset(ref: React.RefObject<HTMLElement | null>) {
+  useIsomorphicLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const top = Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY));
+      el.style.setProperty("--hero-top", `${top}px`);
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    const header = document.querySelector("header");
+    const promo = document.querySelector("[data-promo-bar]");
+    if (header) ro.observe(header);
+    if (promo) ro.observe(promo);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, [ref]);
+}
+
+function usePrefersReducedMotion() {
+  const [reduce, setReduce] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReduce(mq.matches);
+    const onChange = () => setReduce(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return reduce;
+}
+
 export function Hero() {
   const [active, setActive] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -95,6 +140,15 @@ export function Hero() {
   const pendingTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const rotationStart = useRef(0);
   const [pageLoaded, setPageLoaded] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+  useHeroTopOffset(sectionRef);
+  // Autoplay pauses while a mouse rests on the hero or focus is inside it,
+  // restarts its 6s count after a manual slide change, and is off entirely
+  // for shoppers who prefer reduced motion (slides then switch instantly).
+  const reduceMotion = usePrefersReducedMotion();
+  const [hovered, setHovered] = useState(false);
+  const [focusWithin, setFocusWithin] = useState(false);
+  const [manualTick, setManualTick] = useState(0);
 
   useEffect(() => {
     if (document.readyState === "complete") {
@@ -142,13 +196,14 @@ export function Hero() {
   };
   useEffect(() => () => clearTimeout(pendingTimer.current), []);
 
+  const paused = dragging || hovered || focusWithin || reduceMotion;
   useEffect(() => {
-    if (dragging) return;
+    if (paused) return;
     rotationStart.current = Date.now();
     const id = setInterval(() => showSlide((activeRef.current + 1) % slides.length, false), ROTATE_MS);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dragging]);
+  }, [paused, manualTick]);
 
   // Request the next slide's image PRELOAD_LEAD_MS before its rotation is due.
   useEffect(() => {
@@ -160,7 +215,11 @@ export function Hero() {
     return () => clearTimeout(timer);
   }, [pageLoaded, active, requested]);
 
-  const go = (dir: number) => showSlide((activeRef.current + dir + slides.length) % slides.length, true);
+  const showManually = (i: number) => {
+    setManualTick((t) => t + 1);
+    showSlide(i, true);
+  };
+  const go = (dir: number) => showManually((activeRef.current + dir + slides.length) % slides.length);
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
@@ -192,15 +251,33 @@ export function Hero() {
 
   return (
     <section
+      ref={sectionRef}
       aria-labelledby="hero-heading"
-      className="relative w-full overflow-x-clip bg-background"
+      aria-roledescription="carousel"
+      // --hero-top: navbar (65px; 81px from lg) plus the announcement bar
+      // (39px) when the page shows one. useHeroTopOffset then sets the
+      // measured value.
+      className="relative w-full overflow-x-clip bg-background [--hero-top:65px] lg:[--hero-top:81px] [body:has([data-promo-bar])_&]:[--hero-top:104px] lg:[body:has([data-promo-bar])_&]:[--hero-top:120px]"
       // A mouse/pen over the hero or keyboard focus inside it suggests the
       // shopper may switch slides: load the remaining slide images now. (Not
       // touch -- a phone scroll often starts on the hero; a swipe still loads
       // its target slide and switches as soon as it is ready.)
-      onPointerEnter={(e) => e.pointerType !== "touch" && requestAllSlides()}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "touch") return;
+        requestAllSlides();
+        if (e.pointerType === "mouse") setHovered(true);
+      }}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setHovered(false)}
       onPointerDown={(e) => e.pointerType !== "touch" && requestAllSlides()}
-      onFocusCapture={requestAllSlides}
+      onFocusCapture={(e) => {
+        requestAllSlides();
+        // Keyboard focus only: a tapped dot also takes focus, and that
+        // shouldn't stop the rotation on phones.
+        if ((e.target as Element).matches?.(":focus-visible")) setFocusWithin(true);
+      }}
+      onBlurCapture={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusWithin(false);
+      }}
     >
       <div
         onPointerDown={onPointerDown}
@@ -209,7 +286,11 @@ export function Hero() {
         onPointerCancel={endDrag}
         onPointerLeave={endDrag}
         style={{ touchAction: "pan-y" }}
-        className="relative mx-auto flex min-h-[min(78svh,520px)] w-full max-w-[1400px] flex-col items-center justify-center px-5 pb-8 pt-8 text-center select-none sm:min-h-[600px] sm:px-8 lg:h-[80vh] lg:min-h-[620px] lg:px-12 lg:pt-10"
+        // Fills the rest of the first screen below the announcement bar and
+        // navbar (svh: the stable phone viewport, so it doesn't jump as the
+        // browser's address bar shows/hides). The floor keeps the slide
+        // content from being squeezed on very short/landscape windows.
+        className="relative mx-auto flex h-[calc(100svh-var(--hero-top))] min-h-[480px] w-full max-w-[1400px] flex-col items-center justify-center px-5 pb-8 pt-8 text-center select-none sm:min-h-[540px] sm:px-8 lg:min-h-[560px] lg:px-12 lg:pt-10"
       >
         {slides.map((s, i) => {
           const isActive = i === active;
@@ -222,7 +303,11 @@ export function Hero() {
                 opacity: isActive ? 1 : 0,
                 pointerEvents: isActive ? "auto" : "none",
                 transform: isActive && dx ? `translateX(${dx * 0.25}px)` : undefined,
-                transition: dragging ? "opacity 700ms ease-out" : "opacity 700ms ease-out, transform 300ms ease-out",
+                transition: reduceMotion
+                  ? "none"
+                  : dragging
+                    ? "opacity 700ms ease-out"
+                    : "opacity 700ms ease-out, transform 300ms ease-out",
               }}
             >
               <h1 id={isActive ? "hero-heading" : undefined} className="text-display">
@@ -286,7 +371,7 @@ export function Hero() {
               type="button"
               aria-label={`Show ${s.heading}`}
               aria-current={i === active}
-              onClick={() => showSlide(i, true)}
+              onClick={() => showManually(i)}
               // Only the colour animates: a width transition runs on the main
               // thread (non-composited) on every auto-rotation.
               className={`h-2 rounded-full transition-colors ${

@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { invalidateReviewPool } from "@/lib/review-pool";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -86,6 +87,7 @@ function AdminReviewsPage() {
       setBusyId(id);
       await approveFn({ data: { id } });
       setReviews((prev) => prev.filter((r) => r.id !== id));
+      invalidateReviewPool(); // the storefront review highlights pick it up
       toast.success("Review approved and now live.");
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to approve review.");

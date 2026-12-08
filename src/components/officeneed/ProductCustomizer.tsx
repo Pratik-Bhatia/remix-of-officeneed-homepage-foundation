@@ -26,6 +26,7 @@ import { isUvAvailableForQuantity, resolvePrintingMethod, summarizeComponentMeth
 import { getBrandingLimits, computeEffectiveMaxScale, computeGeometricMaxScale, computeMinEffectiveScale, scaleToPhysicalMm, widthMmToScale, heightMmToScale, MIN_LOGO_SIZE_MM, GIFT_SET_REFERENCE_WIDTH_MM, CORPORATE_GIFTING_DEFAULT_REFERENCE_WIDTH_MM, type PrintingMethod, type BrandingLimits } from "@/lib/branding-limits";
 import { getPrintableArea } from "@/lib/printable-area";
 import { formatMoney } from "@/lib/shopify";
+import { CheckoutRedirectOverlay, useCheckoutRedirect } from "@/components/officeneed/CheckoutRedirect";
 
 interface ProductCustomizerProps {
   product: any;
@@ -846,6 +847,7 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isBuyingNow, setIsBuyingNow] = useState(false);
+  const checkoutRedirect = useCheckoutRedirect();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [refNumber, setRefNumber] = useState("");
   /**
@@ -1761,8 +1763,10 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
       toast.error("Sorry, this option is out of stock.");
       return;
     }
+    // Loading screen until the browser leaves for Shopify checkout in this
+    // same tab (no new tab); false = a checkout is already starting.
+    if (!checkoutRedirect.start()) return;
     setIsBuyingNow(true);
-    const win = window.open("", "_blank");
     try {
       // Captures the real rendered customization (same mechanism
       // handleProceedToQuote uses) -- handleBuyNow can be clicked straight
@@ -1890,7 +1894,7 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
         // createStandaloneCheckout() already shows its own toast on every
         // failure path before returning null -- do not add a second one
         // here, or the shopper would see two error toasts for one failure.
-        win?.close();
+        checkoutRedirect.reset();
         return;
       }
       trackInitiateCheckout([{ variantId: selectedVariant.id, quantity: qty, price: selectedVariant.price ?? rawProductNode.priceRange?.minVariantPrice }]);
@@ -1904,10 +1908,9 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
           },
         ],
       });
-      if (win) win.location.href = checkoutUrl;
-      else window.open(checkoutUrl, "_blank");
+      checkoutRedirect.redirect(checkoutUrl);
     } catch {
-      win?.close();
+      checkoutRedirect.reset();
       toast.error("Couldn't start checkout. Please try again.");
     } finally {
       setIsBuyingNow(false);
@@ -2009,6 +2012,9 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
     : customizationSnapshot;
 
   return (
+    <>
+    {/* Buy Now's checkout hand-off screen (portalled above this dialog). */}
+    <CheckoutRedirectOverlay open={checkoutRedirect.active} />
     <Dialog open={open} onOpenChange={onOpenChange}>
       {/* overflow-y was overflow-y-auto below md, md:overflow-hidden at
           md+ -- below lg the "customize" step used to be one tall column
@@ -3090,6 +3096,7 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
         
       </DialogContent>
     </Dialog>
+    </>
   );
 }
 

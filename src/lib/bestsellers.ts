@@ -52,9 +52,37 @@ export function inBestsellerCategory(product: Product, category: BestsellerCateg
  */
 export function selectBestsellers(products: Product[], filter: BestsellerFilter, limit = 12): Product[] {
   if (filter !== "All") return products.filter((p) => inBestsellerCategory(p, filter)).slice(0, limit);
+  return roundRobinByCategory(products, TAB_CATEGORIES, limit);
+}
 
+/**
+ * Tabs of the homepage "Popular for Business" row: Corporate Gifting and
+ * Computer Peripherals only. Office Stationery (copier paper, files, pins...)
+ * is deliberately not featured here -- it stays fully reachable through the
+ * header, footer, Shop for Business card and its own collection pages.
+ */
+export const BUSINESS_RAIL_CATEGORIES = ["Corporate Gifting", "Computer Peripherals"] as const satisfies readonly BestsellerCategory[];
+export type BusinessRailFilter = "All" | (typeof BUSINESS_RAIL_CATEGORIES)[number];
+export const businessRailFilters: BusinessRailFilter[] = ["All", ...BUSINESS_RAIL_CATEGORIES];
+
+/**
+ * "Popular for Business": the same collection-based rules as the bestseller
+ * tabs. "All" round-robins across Corporate Gifting and Computer Peripherals
+ * and then drops anything that ALSO belongs to Office Stationery (its main
+ * collection or any of its sub-collections, e.g. Printing Papers) -- so a
+ * stationery item that happens to share another collection can't slip in.
+ * The single-category tabs keep their existing behaviour. Perfumes can never
+ * appear: Fragrance Gifting is not one of these categories.
+ */
+export function selectBusinessProducts(products: Product[], filter: BusinessRailFilter, limit = 12): Product[] {
+  if (filter !== "All") return products.filter((p) => inBestsellerCategory(p, filter)).slice(0, limit);
+  const notStationery = products.filter((p) => !inBestsellerCategory(p, "Office Stationery"));
+  return roundRobinByCategory(notStationery, BUSINESS_RAIL_CATEGORIES, limit);
+}
+
+function roundRobinByCategory(products: Product[], categories: readonly BestsellerCategory[], limit: number): Product[] {
   const seen = new Set<string>();
-  const queues = TAB_CATEGORIES.map((c) => products.filter((p) => inBestsellerCategory(p, c)));
+  const queues = categories.map((c) => products.filter((p) => inBestsellerCategory(p, c)));
   const out: Product[] = [];
   let progressed = true;
   while (out.length < limit && progressed) {

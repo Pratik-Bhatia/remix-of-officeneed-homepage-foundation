@@ -60,6 +60,9 @@
  */
 
 @theme inline {
+  /* Homepage section rhythm: alternate these at the SECTION level only. */
+  --color-section-white: var(--section-white);
+  --color-section-grey: var(--section-soft-grey);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -112,6 +115,11 @@
 
 :root {
   --radius: 0.5rem;
+
+  /* Section backgrounds (homepage editorial rhythm). Product cards stay white
+     on soft-grey sections; never set these on generic containers. */
+  --section-white: #ffffff;
+  --section-soft-grey: #f6f6f6;
 
   --background: oklch(1 0 0);
   --foreground: oklch(0.1 0 0);
@@ -598,3 +606,23 @@
 @keyframes accordion-up { from { height: var(--radix-accordion-content-height); } to { height: 0; } }
 @utility animate-accordion-down { animation: accordion-down 0.2s ease-out; }
 @utility animate-accordion-up { animation: accordion-up 0.2s ease-out; }
+
+/* Client logo strip: one copy of the list scrolls left by exactly its own
+   width, then the identical second copy takes its place -- a seamless loop.
+   Paused on hover/focus; static (and scrollable) for reduced motion. */
+@keyframes logo-marquee { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@utility animate-logo-marquee { animation: logo-marquee 60s linear infinite; }
+
+/* Client logo strip edge fade. The right side is fully transparent before the
+   floating Needle launcher's column (fixed, right 24px + 56px wide = 80px,
+   plus any safe-area inset), so no logo ever scrolls visibly underneath it. */
+@utility logo-strip-mask {
+  --launcher-clear: calc(88px + env(safe-area-inset-right, 0px));
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black 48px,
+    black calc(100% - var(--launcher-clear) - 40px),
+    transparent calc(100% - var(--launcher-clear))
+  );
+}

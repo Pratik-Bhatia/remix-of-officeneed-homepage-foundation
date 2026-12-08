@@ -108,10 +108,24 @@ export function resolveLiveTitle(
   node: Pick<CollectionMapping, "handle" | "title">,
 ): string {
   if (!node.handle) return node.title;
+  const override = DISPLAY_TITLE_OVERRIDES[node.handle];
+  if (override) return override;
   const live = collections.find((c) => c.handle === node.handle);
   // Display-only spelling fix: the Shopify collection is titled "stationary".
   return (live?.title ?? node.title).replace(/\bstationary\b/gi, (w) => (w[0] === "S" ? "Stationery" : "stationery"));
 }
+
+/**
+ * Display-only labels for collections whose Shopify title doesn't match the
+ * site's naming ("Office stationary", "Perfume gift set"). The Shopify
+ * collection, its handle and its URL are untouched; only what shoppers read
+ * changes.
+ */
+export const DISPLAY_TITLE_OVERRIDES: Readonly<Record<string, string>> = {
+  "office-stationary": "Office Stationery",
+  "perfume-gift-set-1": "Perfume Gift Sets",
+  "computer-accessories": "Computer Peripherals",
+};
 
 /**
  * True when `handle` still exists in the live Shopify collections list --

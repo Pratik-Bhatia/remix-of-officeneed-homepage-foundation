@@ -15,6 +15,7 @@ import {
 import { Navbar as Nav } from "@/components/officeneed/Navbar";
 import { Footer } from "@/components/officeneed/Footer";
 import { contactConfig } from "@/config/contact";
+import { REPLACEMENT_EXCEPTIONS, REPLACEMENT_POLICY, REPLACEMENT_WINDOW_HOURS, REPLACEMENT_WINDOW_TEXT } from "@/config/replacement-policy";
 import patternSeamless from "@/assets/pattern-seamless.svg";
 
 export const Route = createFileRoute("/terms-and-conditions")({
@@ -23,9 +24,9 @@ export const Route = createFileRoute("/terms-and-conditions")({
   head: () => ({
     meta: [
       { title: 'Terms & Conditions — Officeneed' },
-      { name: 'description', content: 'The terms that apply to using the Officeneed website and buying from us, including ordering, online payment, shipping across India and our no-returns policy.' },
+      { name: 'description', content: `The terms that apply to using the Officeneed website and buying from us, including ordering, online payment, shipping across India and our ${REPLACEMENT_WINDOW_HOURS}-hour replacement guarantee.` },
       { property: 'og:title', content: 'Terms & Conditions — Officeneed' },
-      { property: 'og:description', content: 'The terms that apply to using the Officeneed website and buying from us, including ordering, online payment, shipping across India and our no-returns policy.' },
+      { property: 'og:description', content: `The terms that apply to using the Officeneed website and buying from us, including ordering, online payment, shipping across India and our ${REPLACEMENT_WINDOW_HOURS}-hour replacement guarantee.` },
       { property: 'og:type', content: 'website' },
       { property: 'og:url', content: 'https://officeneed.store/terms-and-conditions' },
       { name: 'twitter:card', content: 'summary' },
@@ -102,7 +103,7 @@ const termsSections: SectionItem[] = [
     title: "Payment Terms",
     content: [
       "Standard commercial payment terms apply as stipulated in your formal quotation, invoice, or enterprise procurement agreement. Unless an approved credit facility has been established in writing, custom-branded orders require an agreed advance payment prior to commencing production.",
-      "Cash on Delivery (COD) is not available; online payment is required for all orders. Payments are made in Indian Rupees (INR) using the online payment methods offered at checkout. Late payments may incur interest or delay subsequent shipment schedules.",
+      "All orders are prepaid through our secure online checkout, and payment is required at the time of ordering; Cash on Delivery (COD) is not offered. Payments are made in Indian Rupees (INR) using the online payment methods offered at checkout. Late payments may incur interest or delay subsequent shipment schedules.",
     ],
   },
   {
@@ -126,10 +127,12 @@ const termsSections: SectionItem[] = [
   {
     id: "returns-replacement",
     number: "10",
-    title: "Returns, Exchanges & Replacement Policy",
+    title: "Returns & Replacement Policy",
     content: [
-      "We enforce strict multi-point quality assurance inspections prior to every dispatch. Upon receiving your shipment, you must inspect the goods and report any transit damage, quantity discrepancies, or manufacturing defects in writing within 48 hours of delivery.",
-      "All products are non-returnable and non-exchangeable. Defective or damaged items verified by our quality assurance team will be replaced or rectified at no additional expense to your organization, as required under applicable law.",
+      `We enforce strict multi-point quality assurance inspections prior to every dispatch. If you receive a damaged, defective or incorrect product, you may request a replacement within ${REPLACEMENT_WINDOW_TEXT} of delivery. ${REPLACEMENT_POLICY.windowStart}`,
+      "An unboxing video is mandatory as proof for every replacement request, so that claims can be verified and fraudulent requests prevented. Damaged, defective or incorrect items verified by our team will be replaced at no additional expense to your organization, as required under applicable law.",
+      REPLACEMENT_POLICY.notChangeOfMind,
+      ...REPLACEMENT_EXCEPTIONS.map((e) => `${e.title}: ${e.text}`),
     ],
   },
   {

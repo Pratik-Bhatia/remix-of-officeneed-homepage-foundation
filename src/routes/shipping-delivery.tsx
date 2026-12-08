@@ -1,6 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Navbar } from '@/components/officeneed/Navbar'
 import { Footer } from '@/components/officeneed/Footer'
+import { REPLACEMENT_POLICY, REPLACEMENT_POLICY_PATH, REPLACEMENT_WINDOW_TEXT } from '@/config/replacement-policy'
 
 export const Route = createFileRoute('/shipping-delivery')({
   staticData: { sitemap: true },
@@ -60,8 +61,13 @@ function ShippingDeliveryPage() {
             <section>
               <h2 className="text-2xl font-medium mb-4">Damages in Transit</h2>
               <p className="text-muted-foreground leading-relaxed">
-                Please inspect your shipment on delivery and report any transit damage or discrepancy in writing within
-                48 hours so we can take it up with our logistics partner.
+                Please inspect your shipment on delivery. If a product arrives damaged, defective or incorrect, you can
+                request a replacement within {REPLACEMENT_WINDOW_TEXT} of delivery under our{' '}
+                <Link to={REPLACEMENT_POLICY_PATH} className="text-foreground underline underline-offset-4">
+                  {REPLACEMENT_POLICY.title}
+                </Link>
+                . An unboxing video is mandatory as proof for every claim. Some categories, such as fragrances, branded
+                electronics and branded or customized products, have different rules; see the policy for details.
               </p>
             </section>
           </div>

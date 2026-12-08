@@ -1,10 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Navbar } from "@/components/officeneed/Navbar";
 import { Hero } from "@/components/officeneed/Hero";
-import { Bestsellers } from "@/components/officeneed/Bestsellers";
-import { ShopByCategory } from "@/components/officeneed/ShopByCategory";
-import { CorporateGiftingCarousel } from "@/components/officeneed/CorporateGiftingCarousel";
+import { ShoppingPathways } from "@/components/officeneed/ShoppingPathways";
+import { ClientLogoStrip } from "@/components/officeneed/ClientLogoStrip";
+import { BusinessProductsRail, LuxuryProductsRail } from "@/components/officeneed/HomeProductRails";
+import { CorporateGiftingCollections } from "@/components/officeneed/CorporateGiftingCollections";
 import { Footer } from "@/components/officeneed/Footer";
+import { useLauncherCornerAvoidance } from "@/hooks/useLauncherCornerAvoidance";
 
 export const Route = createFileRoute("/")({
   staticData: { sitemap: true },
@@ -31,18 +33,25 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
+/**
+ * B2B-first homepage: the two buyer journeys straight after the hero, then
+ * business products, the corporate gifting proposition, and personal &
+ * luxury gifting last -- business and luxury products never share a row.
+ */
 function Index() {
+  useLauncherCornerAvoidance();
   return (
     <div className="min-h-screen bg-background">
       <Navbar />
       <main>
         <Hero />
-        <ShopByCategory />
-        <Bestsellers />
-        <CorporateGiftingCarousel />
+        <ShoppingPathways />
+        <ClientLogoStrip />
+        <BusinessProductsRail />
+        <CorporateGiftingCollections />
+        <LuxuryProductsRail />
       </main>
       <Footer />
     </div>
-
   );
 }

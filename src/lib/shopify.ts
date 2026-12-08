@@ -265,6 +265,28 @@ export async function fetchProductByHandle(handle: string, _buyer?: BuyerContext
 // and card on a page, so each currency/fraction combination is built once.
 const moneyFormatters = new Map<string, Intl.NumberFormat>();
 
+const displayPriceFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+  minimumFractionDigits: 0,
+  maximumFractionDigits: 0,
+});
+
+/**
+ * Catalogue price for DISPLAY: whole rupees, rounded to the nearest rupee
+ * (half up: ₹12,112.50 -> ₹12,113). Shopify's MoneyV2 `amount` is a decimal
+ * rupee string ("5695.25"), not paise. For product cards and product pages
+ * only -- cart lines, totals, discounts, coupon savings, orders and quote
+ * PDFs keep using formatMoney, so no amount anyone is charged is rounded.
+ * Non-INR currencies fall back to formatMoney unchanged.
+ */
+export function formatDisplayPrice(amount: string | number, currencyCode = "INR"): string {
+  const value = typeof amount === "string" ? parseFloat(amount) : amount;
+  if (!Number.isFinite(value)) return "";
+  if (currencyCode !== "INR") return formatMoney(value, currencyCode);
+  return displayPriceFormatter.format(value);
+}
+
 export function formatMoney(amount: string | number, currencyCode: string) {
   const value = typeof amount === "string" ? parseFloat(amount) : amount;
   try {

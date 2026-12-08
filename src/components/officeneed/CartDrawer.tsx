@@ -12,6 +12,7 @@ import { lockScroll, unlockScroll } from "@/lib/scroll-lock";
 import { CartLineItem } from "@/components/officeneed/CartLineItem";
 import { CartProfileLinks } from "@/components/officeneed/CartProfileLinks";
 import { DiscountCodeInput } from "@/components/officeneed/DiscountCodeInput";
+import { PrepaidCheckoutAssurance } from "@/components/officeneed/PrepaidCheckoutAssurance";
 import { CartCouponOffer } from "@/components/officeneed/CartCouponOffer";
 
 export function CartDrawer({
@@ -320,6 +321,7 @@ export function CartDrawer({
                     >
                       {isLoading || isSyncing || preparing ? <Loader2 className="size-4 animate-spin" /> : "Checkout"}
                     </button>
+                    <PrepaidCheckoutAssurance />
                   </div>
 
                   <div className="mt-6 border-t border-border pt-6">

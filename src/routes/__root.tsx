@@ -16,6 +16,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { useCartSync } from "@/hooks/useCartSync";
 import { useB2BSync } from "@/hooks/useB2BSync";
 import { LazyChatWidget } from "@/components/officeneed/LazyChatWidget";
+import { ReviewToast } from "@/components/officeneed/ReviewToast";
 import { DiscountLinkHandler } from "@/components/officeneed/DiscountLinkHandler";
 import { MetaPixel } from "@/components/officeneed/MetaPixel";
 import { GoogleAnalytics } from "@/components/officeneed/GoogleAnalytics";
@@ -151,6 +152,8 @@ function RootComponent() {
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
       <LazyChatWidget />
+      {/* Desktop-only real-review highlight, bottom-left; session-throttled. */}
+      <ReviewToast />
       <CartSync />
       <DiscountLinkHandler />
       <B2BSync />

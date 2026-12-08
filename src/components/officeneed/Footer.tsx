@@ -1,17 +1,9 @@
 import { Link } from "@tanstack/react-router";
 import { CLARITY_MASK } from "@/lib/clarity";
-import {
-  ArrowRight,
-  Facebook,
-  Globe,
-  Instagram,
-  Linkedin,
-  PackageCheck,
-  RefreshCcw,
-  ShieldCheck,
-} from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { footerShopTargets, getLiveNavLabel } from "@/lib/navigation";
+import { ArrowRight, Facebook, Instagram, Linkedin, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
+import { TrustBenefits } from "@/components/officeneed/TrustBenefits";
+import { contactConfig } from "@/config/contact";
+import { footerShopTargets, getLiveNavLabel, navCategoryTarget, primaryNavCategories } from "@/lib/navigation";
 import { useShopifyCollections } from "@/lib/shopify-overlay";
 import { toast } from "sonner";
 // Footer-sized copies (about 2x their display size) of the original artwork in
@@ -23,37 +15,54 @@ import amexAsset from "@/assets/payment-amex-footer.png";
 import upiAsset from "@/assets/payment-upi-footer.webp";
 
 
-const benefits = [
-  {
-    icon: Globe,
-    title: "All Over India Shipping",
-    description: "We currently ship across India.",
-  },
-  {
-    icon: PackageCheck,
-    title: "Next Day Dispatch",
-    description: "Orders are dispatched within 24 hours of placing your order.",
-  },
-  {
-    icon: RefreshCcw,
-    title: "Quality Assured",
-    description: "Every item undergoes quality checks before dispatch to help ensure it meets our quality standards. All sales are final, with no returns or refunds.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "No Cash on Delivery",
-    description: "Cash on Delivery (COD) is not available. We accept online payments only.",
-  },
-];
+/** "+91 88064 08055" -> "+918806408055" for tel: links; digits only for wa.me. */
+const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+const whatsappHref = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
 
-const shopLinks = [
-  "Shop All",
-  "Bestsellers",
-  "Corporate Gifting",
-  "Office Stationery",
-  "Hardware Supplies",
-  "Fragrance & Luxury Gifting",
-];
+/**
+ * Support contact details from config/contact.ts (the project's single source
+ * for them). WhatsApp only renders once a confirmed number is configured.
+ */
+function FooterContact() {
+  const { phone, whatsapp, email, address } = contactConfig;
+  const row = "flex items-start gap-3 text-xs text-background/80 sm:text-sm";
+  const link = "transition-colors hover:text-background";
+  const icon = "mt-0.5 size-4 shrink-0 text-background/60";
+  return (
+    <address className="mt-6 space-y-3 not-italic" data-footer-contact>
+      <p className={row}>
+        <Phone className={icon} strokeWidth={1.6} aria-hidden="true" />
+        <a href={telHref(phone)} className={link}>
+          <span className="sr-only">Call customer support: </span>
+          {phone}
+        </a>
+      </p>
+      {whatsapp ? (
+        <p className={row}>
+          <MessageCircle className={icon} strokeWidth={1.6} aria-hidden="true" />
+          <a href={whatsappHref(whatsapp)} target="_blank" rel="noreferrer noopener" className={link}>
+            WhatsApp us on {whatsapp}
+          </a>
+        </p>
+      ) : null}
+      <p className={row}>
+        <Mail className={icon} strokeWidth={1.6} aria-hidden="true" />
+        <a href={`mailto:${email}`} className={link}>
+          {email}
+        </a>
+      </p>
+      <p className={row}>
+        <MapPin className={icon} strokeWidth={1.6} aria-hidden="true" />
+        <span>
+          {address.line1}, {address.line2}
+        </span>
+      </p>
+    </address>
+  );
+}
+
+/** Non-category shortcuts, listed under the navbar categories. */
+const shopShortcuts = Object.entries(footerShopTargets);
 
 const quickLinks = [
   { label: "Our Story", href: "/about-us" },
@@ -64,7 +73,7 @@ const quickLinks = [
 
 const bottomLinks = [
   { label: "Shipping & Delivery", href: "/shipping-delivery" },
-  { label: "Returns & Exchanges", href: "/returns-refunds" },
+  { label: "Returns & Replacements", href: "/returns-refunds" },
   { label: "Cancellation Policy", href: "/cancellation-policy" },
   { label: "Terms & Conditions", href: "/terms-and-conditions" },
   { label: "Privacy Policy", href: "/privacy-policy" },
@@ -85,161 +94,14 @@ const paymentMethods = [
   { label: "UPI", asset: upiAsset, width: 151, height: 64 },
 ];
 
-function MobileBenefitsCarousel() {
-  const [active, setActive] = useState(0);
-  const [isPaused, setIsPaused] = useState(false);
-  const touchStartX = useRef<number | null>(null);
-
-  const next = useCallback(
-    () => setActive((prev) => (prev + 1) % benefits.length),
-    []
-  );
-
-  useEffect(() => {
-    if (isPaused) return;
-    const id = setInterval(next, 4000);
-    return () => clearInterval(id);
-  }, [isPaused, next]);
-
-  const handleTouchStart = (e: React.TouchEvent) => {
-    const touch = e.changedTouches[0];
-    if (!touch) return;
-    touchStartX.current = touch.clientX;
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent) => {
-    const start = touchStartX.current;
-    if (start == null) return;
-    const touch = e.changedTouches[0];
-    if (!touch) return;
-    const end = touch.clientX;
-    const delta = end - start;
-    if (delta > 50) {
-      setActive((prev) => (prev === 0 ? benefits.length - 1 : prev - 1));
-    } else if (delta < -50) {
-      next();
-    }
-    touchStartX.current = null;
-  };
-
-  return (
-    <div
-      className="lg:hidden"
-      onMouseEnter={() => setIsPaused(true)}
-      onMouseLeave={() => setIsPaused(false)}
-      onTouchStart={() => setIsPaused(true)}
-      onTouchEnd={() => setIsPaused(false)}
-    >
-      <div
-        className="overflow-hidden"
-        onTouchStart={handleTouchStart}
-        onTouchEnd={handleTouchEnd}
-        role="region"
-        aria-roledescription="carousel"
-        aria-label="Service benefits"
-      >
-        <div
-          className="flex transition-transform duration-500 ease-out"
-          style={{ transform: `translateX(-${active * 100}%)` }}
-        >
-          {benefits.map(({ icon: Icon, title, description }, i) => (
-            <div
-              key={title}
-              className="w-full shrink-0 px-1"
-              aria-label={`${i + 1} of ${benefits.length}`}
-              aria-hidden={i !== active}
-            >
-              <div className="flex items-start gap-4">
-                <Icon
-                  className="mt-0.5 h-7 w-7 shrink-0 text-foreground"
-                  strokeWidth={1.4}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <p className="font-heading text-base font-semibold tracking-tight text-foreground">
-                    {title}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div
-        className="mt-5 flex justify-center gap-2"
-        role="tablist"
-        aria-label="Benefit slides"
-      >
-        {benefits.map((b, i) => (
-          <button
-            key={b.title}
-            type="button"
-            role="tab"
-            aria-selected={i === active}
-            aria-label={`Go to ${b.title}`}
-            onClick={() => {
-              setActive(i);
-              setIsPaused(true);
-            }}
-            className={[
-              // Colour-only transition: animating the active dot's width ran on
-              // the main thread (non-composited) every slide change.
-              "h-2 w-2 rounded-full transition-colors duration-300",
-              i === active
-                ? "w-5 bg-foreground"
-                : "bg-foreground/25 hover:bg-foreground/40",
-            ].join(" ")}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-
 export function Footer() {
-  // Same cached collections query used sitewide -- resolves any shopLinks
-  // entry that matches a real taxonomy title (e.g. "Corporate Gifting") to
-  // its current Shopify collection name; entries that aren't a taxonomy
-  // title (e.g. "Shop All") pass through unchanged.
+  // Same cached collections query the navbar uses, so each category shows
+  // the same live Shopify collection name there and here.
   const { collections } = useShopifyCollections();
+  const linkClass = "text-xs text-background/80 transition-colors hover:text-background sm:text-sm";
   return (
     <footer>
-      {/* Benefits strip */}
-      <section className="border-t border-border bg-background">
-        <div className="mx-auto max-w-[1400px] px-5 py-6 sm:px-8 lg:px-12 lg:py-8">
-          {/* Desktop grid */}
-          <ul className="hidden grid-cols-2 gap-8 lg:grid lg:grid-cols-4 lg:gap-0">
-            {benefits.map(({ icon: Icon, title, description }, i) => (
-              <li
-                key={title}
-                className={[
-                  "flex items-start gap-4 lg:px-8",
-                  i > 0 ? "lg:border-l lg:border-border" : "",
-                ].join(" ")}
-              >
-                <Icon
-                  className="mt-0.5 h-7 w-7 shrink-0 text-foreground"
-                  strokeWidth={1.4}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0">
-                  <p className="font-heading text-base font-semibold tracking-tight text-foreground">
-                    {title}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">{description}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          {/* Mobile carousel */}
-          <MobileBenefitsCarousel />
-        </div>
-      </section>
-
+      <TrustBenefits />
 
       {/* Main footer */}
       <section className="bg-foreground text-background">
@@ -252,15 +114,22 @@ export function Footer() {
               >
                 Shop
               </h2>
-              <ul className="mt-6 space-y-4">
-                {shopLinks.map((label) => (
+              {/* The navbar's categories, in its order, with its labels and destinations. */}
+              <ul className="mt-6 space-y-4" aria-label="Categories" data-footer-categories>
+                {primaryNavCategories.map((cat) => (
+                  <li key={cat.id}>
+                    <Link to="/products" search={navCategoryTarget(cat.id)} className={linkClass}>
+                      {getLiveNavLabel(collections, cat.label)}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              {/* Shopping shortcuts, kept apart from the categories by a hairline. */}
+              <ul className="mt-6 space-y-4 border-t border-background/15 pt-6" aria-label="Shop shortcuts" data-footer-shortcuts>
+                {shopShortcuts.map(([label, search]) => (
                   <li key={label}>
-                    <Link
-                      to="/products"
-                      search={footerShopTargets[label] ?? {}}
-                      className="text-xs text-background/80 transition-colors hover:text-background sm:text-sm"
-                    >
-                      {getLiveNavLabel(collections, label)}
+                    <Link to="/products" search={search} className={linkClass}>
+                      {label}
                     </Link>
                   </li>
                 ))}
@@ -301,6 +170,8 @@ export function Footer() {
               <p className="mt-6 max-w-md font-heading text-lg font-semibold leading-snug tracking-tight text-background sm:text-xl">
                 One Vendor. Multiple Solutions.
               </p>
+
+              <FooterContact />
 
               <form
                 {...CLARITY_MASK}

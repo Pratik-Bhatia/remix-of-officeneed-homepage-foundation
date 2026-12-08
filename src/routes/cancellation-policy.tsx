@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Navbar } from '@/components/officeneed/Navbar'
 import { Footer } from '@/components/officeneed/Footer'
+import { REPLACEMENT_POLICY } from '@/config/replacement-policy'
 
 export const Route = createFileRoute('/cancellation-policy')({
   staticData: { sitemap: true },
@@ -31,7 +32,7 @@ function CancellationPolicyPage() {
             <section>
               <h2 className="text-2xl font-medium mb-4">Order Cancellation</h2>
               <p className="text-muted-foreground leading-relaxed mb-4">
-                You may cancel your order at any time before it has been processed for dispatch. Once an order has been dispatched, it cannot be cancelled. Please note that all products are strictly non-returnable and non-exchangeable, and we have a strict no replacement policy under any circumstances.
+                You may cancel your order at any time before it has been processed for dispatch. Once an order has been dispatched, it cannot be cancelled. {REPLACEMENT_POLICY.notChangeOfMind} If you receive a damaged, defective or incorrect product, our {REPLACEMENT_POLICY.title} applies.
               </p>
             </section>
 

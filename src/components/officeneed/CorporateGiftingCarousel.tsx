@@ -57,7 +57,12 @@ export function selectCorporateGifts(products: Product[]): Product[] {
   return out;
 }
 
-export function CorporateGiftingCarousel() {
+/**
+ * `embedded`: rendered inside the homepage's "Corporate Gifting Collections"
+ * section (which supplies the band, padding and the section heading), so it
+ * drops its own section wrapper and uses a sub-heading instead.
+ */
+export function CorporateGiftingCarousel({ embedded = false }: { embedded?: boolean } = {}) {
   const trackRef = useRef<HTMLDivElement>(null);
   const [canPrev, setCanPrev] = useState(false);
   const [canNext, setCanNext] = useState(true);
@@ -100,26 +105,31 @@ export function CorporateGiftingCarousel() {
   const loading = status === "loading" || status === "idle";
   if (!loading && products.length === 0) return null;
 
-  return (
-    <section aria-labelledby="corporate-gifts-heading" className="w-full bg-[#F5F5F5] py-14 sm:py-16 lg:py-20">
-      <div className="mx-auto w-full max-w-[1600px] pl-[30px] pr-5 sm:pl-[42px] sm:pr-8 lg:pl-[58px] lg:pr-12">
+  const Heading = embedded ? "h3" : "h2";
+  const body = (
+      <div className={embedded ? "" : "mx-auto w-full max-w-[1600px] pl-[30px] pr-5 sm:pl-[42px] sm:pr-8 lg:pl-[58px] lg:pr-12"}>
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 id="corporate-gifts-heading" className="text-section">
-              Explore Corporate Gift Sets
-            </h2>
+            <Heading
+              id="corporate-gifts-heading"
+              className={embedded ? "font-display text-xl font-semibold tracking-tight text-foreground sm:text-2xl" : "text-section"}
+            >
+              {embedded ? "Signature Gift Sets" : "Explore Corporate Gift Sets"}
+            </Heading>
             <p className="mt-2 text-sm text-muted-foreground sm:text-base">
               Thoughtful sets for teams, clients and business partners.
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-4">
-            <a
-              href="/products/?collection=corporate-gifting"
-              className="pr-2 text-sm font-medium text-foreground hover:underline"
-            >
-              View All &rarr;
-            </a>
-            <div className="hidden gap-2 sm:flex">
+            {embedded ? null : (
+              <a
+                href="/products/?collection=corporate-gifting"
+                className="pr-2 text-sm font-medium text-foreground hover:underline"
+              >
+                View All &rarr;
+              </a>
+            )}
+            <div className="hidden gap-2 sm:flex" data-avoid-launcher>
               <button
                 type="button"
                 aria-label="Previous gift sets"
@@ -155,12 +165,26 @@ export function CorporateGiftingCarousel() {
             </LoadingRegion>
           ) : (
             products.map((p) => (
-              <ProductCard key={p.slug} product={p} pricePending={!pricesReady} className={GIFT_CARD_WIDTH} imageSizes={CAROUSEL_CARD_IMAGE_SIZES} />
+              <ProductCard
+                key={p.slug}
+                product={p}
+                pricePending={!pricesReady}
+                // On the homepage's white gifting section, soft-grey wells match the collection tiles above.
+                {...(embedded ? { imageWellClassName: "bg-section-grey" } : {})}
+                className={GIFT_CARD_WIDTH}
+                imageSizes={CAROUSEL_CARD_IMAGE_SIZES}
+              />
             ))
           )}
           <div aria-hidden className="w-1 shrink-0 sm:w-2" />
         </div>
       </div>
+  );
+
+  if (embedded) return body;
+  return (
+    <section aria-labelledby="corporate-gifts-heading" className="w-full bg-[#F5F5F5] py-14 sm:py-16 lg:py-20">
+      {body}
     </section>
   );
 }

@@ -16,6 +16,9 @@ import type { MainCategory } from "./taxonomy";
 import type { Product } from "./products";
 
 export type FilterOption = { label: string; value: string };
+
+/** Filter kinds whose options show a live product count (see facetCounts). */
+export const COUNTED_FILTER_KINDS = ["brand"] as const;
 export type FilterGroup = { id: string; label: string; options: FilterOption[] };
 
 export type PriceBucket = { value: string; label: string; test: (amount: number) => boolean };
@@ -72,27 +75,29 @@ export function computePriceBuckets(products: Product[]): PriceBucket[] {
 
 /** Which filter kinds each category is allowed to show. The ONLY place this is decided. */
 export const FILTER_KINDS_BY_CATEGORY: Record<MainCategory, string[]> = {
+  // No brand filter: every Exclusive product is Officeneed's own brand.
   "Officeneed Exclusive": ["price"],
   // Tags/productType for Corporate Gifting just mirror the subcategory the
   // product is already collectioned into (e.g. tag "keychain" == the
   // Keychains subcategory), which the subcategory picker above the grid
   // already covers via real collection membership. No MOQ field exists in
   // the catalogue (confirmed), so Minimum Order is intentionally omitted.
-  "Corporate Gifting": ["price"],
+  "Corporate Gifting": ["price", "brand"],
   // "gender" only produces a group for subcategories whose products actually
   // carry a "Men Deodorant"/"Women Deodorant" tag (currently Body Deodorant
   // only -- European/Middle Eastern Perfume use different, non-gendered tags),
   // so it's harmless to offer at the category level: buildFilterGroups drops
   // any group with no qualifying options.
-  "Fragrance Gifting": ["price", "gender", "scentFamily", "volume", "type"],
+  "Fragrance Gifting": ["price", "brand", "gender", "scentFamily", "volume", "type"],
   // Same "tags == subcategory" situation as Corporate Gifting — no
   // orthogonal Type signal exists beyond the subcategory itself.
-  "Office Stationery": ["price"],
-  "Computer Peripherals": ["price", "type", "connectivity"],
+  "Office Stationery": ["price", "brand"],
+  "Computer Peripherals": ["price", "brand", "type", "connectivity"],
 };
 
 const FILTER_KIND_LABELS: Record<string, string> = {
   price: "Price Range",
+  brand: "Brand",
   gender: "Gender",
   scentFamily: "Scent Family",
   volume: "Volume",
@@ -149,7 +154,7 @@ const MIN_OPTION_PRODUCTS = 2;
 
 function minCountFor(kind: string, mainCategory: MainCategory): number {
   if (kind === "type" && mainCategory === "Fragrance Gifting") return 1;
-  if (kind === "gender") return 1;
+  if (kind === "gender" || kind === "brand") return 1;
   return MIN_OPTION_PRODUCTS;
 }
 
@@ -166,6 +171,12 @@ export function deriveFilterAttributes(
 ): Record<string, string[]> {
   const attrs: Record<string, string[]> = {};
   if (!mainCategory) return attrs;
+
+  // Brand = the product's Shopify vendor, exactly as set in Shopify Admin
+  // (never parsed from the title). A blank vendor gets no brand at all, so it
+  // can never appear as an empty option.
+  const brand = (node.vendor ?? "").trim().replace(/\s+/g, " ");
+  if (brand && FILTER_KINDS_BY_CATEGORY[mainCategory]?.includes("brand")) attrs["brand"] = [brand];
 
   if (mainCategory === "Fragrance Gifting") {
     const tags = (node.tags ?? []).map((t) => t.toLowerCase());
@@ -266,6 +277,24 @@ export function buildFilterGroups(
       continue;
     }
 
+    if (kind === "brand") {
+      // Vendor values as Shopify has them, merged case-insensitively, sorted
+      // A-Z. Hidden while a view has fewer than two brands -- one option
+      // can't narrow anything (e.g. a collection whose vendors aren't set yet).
+      const labels = new Map<string, string>();
+      for (const p of products) {
+        for (const v of p.filterAttributes?.["brand"] ?? []) {
+          const key = normalizeFilterValue(v);
+          if (!labels.has(key)) labels.set(key, v);
+        }
+      }
+      const options = [...labels.values()]
+        .sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }))
+        .map((label) => ({ value: label, label }));
+      if (options.length >= 2) groups.push({ id: "brand", label: FILTER_KIND_LABELS["brand"]!, options });
+      continue;
+    }
+
     const counts = new Map<string, number>();
     for (const p of products) {
       for (const v of p.filterAttributes?.[kind] ?? []) {
@@ -283,4 +312,28 @@ export function buildFilterGroups(
   }
 
   return groups;
+}
+
+/**
+ * Live per-option counts for one filter group: for each value, how many of
+ * `products` match every OTHER active filter group plus that value. So the
+ * Brand counts follow price/type/gender/volume selections, and picking a brand
+ * doesn't zero out its siblings (options within a group combine with OR).
+ * Keys are normalizeFilterValue()'d values.
+ */
+export function facetCounts(
+  products: Pick<Product, "priceAmount" | "filterAttributes">[],
+  active: Record<string, string[]>,
+  priceBuckets: PriceBucket[],
+  groupId: string,
+): Map<string, number> {
+  const { [groupId]: _omit, ...others } = active;
+  const counts = new Map<string, number>();
+  for (const p of products) {
+    if (!productMatchesFilters(p, others, priceBuckets)) continue;
+    for (const v of new Set((p.filterAttributes?.[groupId] ?? []).map(normalizeFilterValue))) {
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+  }
+  return counts;
 }

@@ -1,5 +1,11 @@
 export const contactConfig = {
   phone: "+91 8806408055",
+  /**
+   * Public WhatsApp business number (international format, e.g. "+91 9XXXXXXXXX").
+   * Empty = not confirmed yet: the footer hides its WhatsApp link until this is set.
+   * Not assumed to be the same as `phone`.
+   */
+  whatsapp: "",
   email: "care@officeneed.in",
   address: {
     line1: "Model Colony, DBC",

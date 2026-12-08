@@ -4,10 +4,13 @@ import { Search, SlidersHorizontal, PackageSearch } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { buildFilterGroups, computePriceBuckets, productMatchesFilters, normalizeFilterValue, type FilterGroup } from "@/lib/filters";
+import { COUNTED_FILTER_KINDS, buildFilterGroups, computePriceBuckets, facetCounts, productMatchesFilters, normalizeFilterValue, type FilterGroup } from "@/lib/filters";
 import { searchProducts, getSearchSuggestion } from "@/lib/search";
 import { Navbar } from "@/components/officeneed/Navbar";
-import exclusiveLogo from "@/assets/officeneed-exclusive-logo.svg.asset.json";
+// Bundled copy of the Lovable-hosted brand mark (same 7,337-byte file): the
+// "/__l5e/..." asset URL only resolves on Lovable hosting, so it 404'd
+// everywhere else (localhost, previews) and the tile showed no image.
+import exclusiveLogoUrl from "@/assets/officeneed-exclusive-logo.svg";
 import { Footer } from "@/components/officeneed/Footer";
 import { ProductCard } from "@/components/officeneed/ProductCard";
 import { LoadError, ProductGridSkeleton, hideBrokenImage } from "@/components/officeneed/skeletons";
@@ -31,6 +34,7 @@ import {
 import type { ProductSort } from "@/lib/products";
 import { useShopifyCatalogue, useShopifyCollections } from "@/lib/shopify-overlay";
 import { getCategoryByHandle, TAXONOMY, MAIN_CATEGORIES, resolveLiveTitle, isLiveCollection, type MainCategory } from "@/lib/taxonomy";
+import { SHOPPING_SEGMENTS, collectionInSegment, isShoppingSegment, productInSegment, type ShoppingSegment } from "@/lib/shopping-segments";
 
 const TITLE = "Products — Officeneed";
 const DESCRIPTION =
@@ -38,6 +42,8 @@ const DESCRIPTION =
 
 type ProductsSearch = {
   collection?: string;
+  /** `business`: every business category in one listing (see shopping-segments.ts). Ignored when a collection is set. */
+  segment?: ShoppingSegment;
   missingMapping?: string;
   sort?: ProductSort;
   q?: string;
@@ -81,6 +87,13 @@ export const Route = createFileRoute("/products/")({
     
     const result: ProductsSearch = {};
     if (rawCollection) result.collection = rawCollection;
+    // Business Products context survives selecting one of its categories or
+    // subcategories (e.g. ?segment=business&collection=gift-sets); any other
+    // collection drops it.
+    const rawSegment = search["segment"];
+    if (isShoppingSegment(rawSegment) && (!rawCollection || collectionInSegment(rawCollection, rawSegment))) {
+      result.segment = rawSegment;
+    }
     if (rawMissing) result.missingMapping = rawMissing;
     if ((productSortOptions as readonly string[]).includes(rawSort)) {
       result.sort = rawSort as ProductSort;
@@ -105,6 +118,8 @@ function ProductsPage() {
   const search = Route.useSearch();
   const collection = search.collection ?? "";
   const missingMapping = search.missingMapping ?? "";
+  const segment = !search.missingMapping ? search.segment : undefined;
+  const segmentInfo = segment ? SHOPPING_SEGMENTS[segment] : undefined;
   const sort = search.sort ?? "Featured";
   const navigate = useNavigate({ from: "/products/" });
   const query = search.q ?? "";
@@ -117,8 +132,9 @@ function ProductsPage() {
         // price buckets don't mean anything in Fragrance), so a stale
         // selection carried across categories would silently filter out
         // every product instead of being ignored.
-        const { collection: _omit, missingMapping: _m, f: _f, ...rest } = prev;
-        return next ? { ...rest, collection: next } : rest;
+        const { collection: _omit, missingMapping: _m, f: _f, segment: seg, ...rest } = prev;
+        if (!next) return seg ? { ...rest, segment: seg } : rest;
+        return seg && collectionInSegment(next, seg) ? { ...rest, segment: seg, collection: next } : { ...rest, collection: next };
       },
     });
 
@@ -170,7 +186,7 @@ function ProductsPage() {
   };
 
   const taxonomyMatch = collection ? getCategoryByHandle(collection) : null;
-  const isAllProducts = !collection && !missingMapping;
+  const isAllProducts = !collection && !missingMapping && !segment;
 
   // The MainCategory a subcategory page belongs to (e.g. "Luxury Pens" ->
   // "Corporate Gifting"), or the category itself on a top-level page. This
@@ -190,7 +206,7 @@ function ProductsPage() {
   // entering a subcategory like Printer hid it entirely). Whenever a
   // MainCategory is resolved -- whether the current page IS that category
   // or is one of its subcategories -- its full subcategory list is shown.
-  const showSubcategoriesNav = isAllProducts || !!mainCategoryTitle;
+  const showSubcategoriesNav = isAllProducts || !!segment || !!mainCategoryTitle;
   // Only meaningful once the user has actually drilled into a specific
   // subcategory; on the parent category's own page this is undefined, so
   // no subcategory icon is incorrectly highlighted there.
@@ -199,11 +215,50 @@ function ProductsPage() {
   const { products: catalogue, pricesReady, status: catalogueStatus, retry: retryCatalogue } = useShopifyCatalogue(products);
   const { collections, isLoading: collectionsLoading } = useShopifyCollections();
 
+  // Opening a MAIN category lands on its first available subcategory: the
+  // first one, in taxonomy.ts order, that exists in Shopify and actually has
+  // products (e.g. Corporate Gifting -> Gift Sets; Electronics, empty, is
+  // skipped). Decided only after both the collections list and the catalogue
+  // have loaded, so it never picks a subcategory blind. A category with no
+  // such subcategory stays on its own category-level products. The URL is
+  // replaced (not pushed), so refresh keeps the selection and Back doesn't
+  // bounce through the bare category.
+  const isTopLevelCategory = !!taxonomyMatch && !taxonomyMatch.parentTitle && !!mainCategoryTitle;
+  const firstSubcategory = useMemo((): { status: "none" | "pending" } | { status: "redirect"; handle: string } => {
+    if (!isTopLevelCategory || !mainCategoryTitle) return { status: "none" };
+    if (collectionsLoading || catalogueStatus === "loading" || catalogueStatus === "idle") return { status: "pending" };
+    if (catalogueStatus !== "success") return { status: "none" };
+    const first = Object.values(TAXONOMY[mainCategoryTitle].subcategories).find(
+      (sub) =>
+        !!sub.handle &&
+        isLiveCollection(collections, sub.handle, false) &&
+        catalogue.some((p) => p.collectionHandles?.includes(sub.handle!)),
+    );
+    return first?.handle ? { status: "redirect", handle: first.handle } : { status: "none" };
+  }, [isTopLevelCategory, mainCategoryTitle, collectionsLoading, catalogueStatus, collections, catalogue]);
+
+  useEffect(() => {
+    if (firstSubcategory.status !== "redirect") return;
+    const handle = firstSubcategory.handle;
+    navigate({
+      search: (prev: ProductsSearch) => {
+        // Same reset as setCollection: category-specific filters don't carry over.
+        const { f: _f, ...rest } = prev;
+        return { ...rest, collection: handle };
+      },
+      replace: true,
+    });
+  }, [firstSubcategory, navigate]);
+
+  // While that decision/redirect is in flight, show the loading state rather
+  // than briefly painting the whole category's products.
+  const awaitingSubcategory = firstSubcategory.status !== "none";
+
   /** Returns the Shopify-hosted image URL for a collection, or null if not yet loaded / unavailable. */
   const getCollectionImage = (handle: string): string | null => {
     // Officeneed Exclusive always renders the owner-supplied brand mark
     // (180x180.svg, CDN-hosted) instead of the Shopify-hosted collection SVG.
-    if (handle === TAXONOMY["Officeneed Exclusive"].handle) return exclusiveLogo.url;
+    if (handle === TAXONOMY["Officeneed Exclusive"].handle) return exclusiveLogoUrl;
     const shopifyCol = collections.find(c => c.handle === handle);
     if (handle === "consumables") {
       console.log("[icon-debug] consumables lookup →", { shopifyCol, allHandles: collections.map(c => c.handle) });
@@ -220,6 +275,7 @@ function ProductsPage() {
     if (missingMapping) return [];
     return catalogue.filter((p) => {
       if (isAllProducts) return true;
+      if (segment && !collection) return productInSegment(p, segment);
       const isShopifyProduct = Array.isArray(p.collectionHandles) && p.collectionHandles.length >= 0;
       if (isShopifyProduct) {
         // Shopify products: use ONLY the collection handles Shopify assigned.
@@ -232,7 +288,7 @@ function ProductsPage() {
       if (taxonomyMatch.parentTitle) return !!p.subcategories?.includes(taxonomyMatch.node.title);
       return p.category === taxonomyMatch.node.title;
     });
-  }, [catalogue, collection, isAllProducts, missingMapping, taxonomyMatch]);
+  }, [catalogue, collection, isAllProducts, missingMapping, segment, taxonomyMatch]);
 
   const lastTrackedListKeyRef = useRef<string | null>(null);
   useEffect(() => {
@@ -240,7 +296,7 @@ function ProductsPage() {
     if (categoryScoped.length > 0 && lastTrackedListKeyRef.current !== listKey) {
       lastTrackedListKeyRef.current = listKey;
       trackGoogleViewItemList({
-        listName: mainCategoryTitle || collection || "Products Catalogue",
+        listName: mainCategoryTitle || collection || segmentInfo?.title || "Products Catalogue",
         items: categoryScoped.slice(0, 24).map((p, idx) => ({
           id: p.sku || p.slug,
           name: p.name,
@@ -251,7 +307,7 @@ function ProductsPage() {
         })),
       });
     }
-  }, [categoryScoped, mainCategoryTitle, collection]);
+  }, [categoryScoped, mainCategoryTitle, collection, segmentInfo]);
 
   // True only once the catalogue has actually finished loading (see
   // useShopifyCatalogue -- it returns the STATIC fallback, which is an
@@ -339,6 +395,16 @@ function ProductsPage() {
   const [openFilterSections, setOpenFilterSections] = useState<string[]>([]);
   const totalSelectedFilters = Object.values(validActiveFilters).reduce((n, v) => n + v.length, 0);
 
+  // Live option counts (Brand): products in the current view (category +
+  // search) that match every other active filter, per option.
+  const optionCounts = useMemo(() => {
+    const out: Record<string, Map<string, number>> = {};
+    for (const kind of COUNTED_FILTER_KINDS) {
+      if (filterGroups.some((g) => g.id === kind)) out[kind] = facetCounts(searched, validActiveFilters, priceBuckets, kind);
+    }
+    return out;
+  }, [filterGroups, searched, validActiveFilters, priceBuckets]);
+
   const FilterList = () => {
     if (filterGroups.length === 0) return null;
     return (
@@ -355,18 +421,33 @@ function ProductsPage() {
               </AccordionTrigger>
               <AccordionContent className="pb-4">
                 <div className="space-y-3">
-                  {group.options.map((option) => (
-                    <label key={option.value} className="flex items-center gap-3 cursor-pointer group/label">
-                      <Checkbox
-                        checked={validActiveFilters[group.id]?.includes(option.value) ?? false}
-                        onCheckedChange={() => toggleFilter(group.id, option.value)}
-                        className="border-muted-foreground/30 data-[state=checked]:border-primary transition-colors"
-                      />
-                      <span className="text-sm text-muted-foreground group-hover/label:text-foreground transition-colors select-none">
-                        {option.label}
-                      </span>
-                    </label>
-                  ))}
+                  {group.options.map((option) => {
+                    const checked = validActiveFilters[group.id]?.includes(option.value) ?? false;
+                    // Counted kinds: a brand absent from the tally has 0 matches.
+                    const tally = optionCounts[group.id];
+                    const count = tally ? (tally.get(normalizeFilterValue(option.value)) ?? 0) : undefined;
+                    // A counted option with no matches under the other filters
+                    // can't be newly picked (it would empty the grid), but a
+                    // selected one stays clickable so it can be unticked.
+                    const unavailable = count === 0 && !checked;
+                    return (
+                      <label
+                        key={option.value}
+                        className={cn("flex items-center gap-3 group/label", unavailable ? "cursor-not-allowed opacity-50" : "cursor-pointer")}
+                      >
+                        <Checkbox
+                          checked={checked}
+                          disabled={unavailable}
+                          onCheckedChange={() => toggleFilter(group.id, option.value)}
+                          className="border-muted-foreground/30 data-[state=checked]:border-primary transition-colors"
+                        />
+                        <span className="text-sm text-muted-foreground group-hover/label:text-foreground transition-colors select-none">
+                          {option.label}
+                          {count !== undefined ? <span className="ml-1 tabular-nums text-muted-foreground/70">({count})</span> : null}
+                        </span>
+                      </label>
+                    );
+                  })}
                 </div>
               </AccordionContent>
             </AccordionItem>
@@ -375,6 +456,62 @@ function ProductsPage() {
       </Accordion>
     );
   };
+
+  // Subcategory tiles of the resolved main category (shared by the category
+  // page's own row and the second row on Business Products).
+  const subcategoryItems = mainCategoryTitle
+    ? Object.values(TAXONOMY[mainCategoryTitle].subcategories).map((sub: any) => {
+      if (!sub.handle) return null;
+      if (!isLiveCollection(collections, sub.handle, collectionsLoading)) return null;
+      const isActive = sub.handle === activeSubcategoryHandle;
+      const liveTitle = resolveLiveTitle(collections, sub);
+      return (
+        <li
+          key={sub.handle}
+          ref={isActive ? activeSubcategoryRef : undefined}
+          className="snap-center shrink-0"
+        >
+          <button
+            type="button"
+            onClick={() => setCollection(sub.handle)}
+            aria-current={isActive ? "page" : undefined}
+            className="group flex flex-col items-center gap-2 w-20 sm:w-24 focus:outline-none"
+          >
+            <div
+              className={cn(
+                "size-14 sm:size-16 flex items-center justify-center rounded-xl transition-transform duration-300 group-hover:-translate-y-1",
+                isActive && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+              )}
+            >
+              {collectionsLoading ? (
+                <div className="w-full h-full rounded-xl bg-muted animate-pulse" aria-hidden />
+              ) : getCollectionImage(sub.handle || "") ? (
+                <img src={getCollectionImage(sub.handle || "")!} alt={liveTitle} onError={hideBrokenImage} className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal" />
+              ) : (
+                <div className="w-full h-full rounded-xl bg-muted/50" aria-hidden />
+              )}
+            </div>
+            <span
+              className={cn(
+                "text-[11px] sm:text-xs text-center leading-tight",
+                isActive ? "font-semibold text-foreground" : "font-medium text-foreground/80 group-hover:text-foreground",
+              )}
+            >
+              {collectionsLoading ? (
+                <span className="inline-block h-[1em] w-12 animate-pulse rounded bg-muted align-middle" aria-hidden />
+              ) : (
+                liveTitle
+              )}
+            </span>
+            <span
+              aria-hidden
+              className={cn("h-0.5 w-6 rounded-full transition-colors", isActive ? "bg-primary" : "bg-transparent")}
+            />
+          </button>
+        </li>
+      );
+    })
+    : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -393,6 +530,8 @@ function ProductsPage() {
             <h1 className="text-[28px] min-[376px]:text-[32px] min-[431px]:text-[34px] md:text-5xl font-display font-medium leading-tight tracking-tight text-foreground">
               {isAllProducts ? (
                 "All Products"
+              ) : segmentInfo ? (
+                segmentInfo.title
               ) : missingMapping ? (
                 missingMapping
               ) : collectionsLoading ? (
@@ -409,11 +548,15 @@ function ProductsPage() {
                 resolveLiveTitle(collections, TAXONOMY[mainCategoryTitle])
               ) : taxonomyMatch ? (
                 resolveLiveTitle(collections, taxonomyMatch.node)
-              ) : null}
+              ) : (
+                // A Shopify collection outside taxonomy.ts (e.g. a curated
+                // "executive-cxo-gifting" collection): its own live title.
+                collections.find((c) => c.handle === collection)?.title ?? null
+              )}
             </h1>
-            {isAllProducts && (
+            {(isAllProducts || segmentInfo) && (
               <p className="mt-4 text-sm sm:text-base leading-relaxed text-muted-foreground">
-                {DESCRIPTION}
+                {segmentInfo ? segmentInfo.description : DESCRIPTION}
               </p>
             )}
           </header>
@@ -451,20 +594,28 @@ function ProductsPage() {
                 layout never does for a normal-length subcategory list.
               */}
               <ul className="flex items-start justify-start gap-6 sm:gap-10 overflow-x-auto pt-4 pb-4 px-5 -mx-5 sm:px-8 sm:-mx-8 lg:px-12 lg:-mx-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x">
-                {isAllProducts ? (
-                  MAIN_CATEGORIES.map((c) => {
+                {isAllProducts || segmentInfo ? (
+                  (segmentInfo ? segmentInfo.categories : MAIN_CATEGORIES).map((c) => {
                     const node = TAXONOMY[c as MainCategory];
                     if (!node.handle) return null;
                     if (!isLiveCollection(collections, node.handle, collectionsLoading)) return null;
                     const liveTitle = resolveLiveTitle(collections, node);
+                    // Business Products marks the selected category the same way subcategories are marked.
+                    const isActiveMain = !!segmentInfo && mainCategoryTitle === c;
                     return (
                       <li key={c} className="snap-center shrink-0">
                         <button
                           type="button"
                           onClick={() => setCollection(node.handle)}
+                          aria-current={isActiveMain ? "true" : undefined}
                           className="group flex flex-col items-center gap-3 w-20 sm:w-24 focus:outline-none"
                         >
-                          <div className="size-14 sm:size-16 flex items-center justify-center transition-transform duration-300 group-hover:-translate-y-1">
+                          <div
+                            className={cn(
+                              "size-14 sm:size-16 flex items-center justify-center rounded-xl transition-transform duration-300 group-hover:-translate-y-1",
+                              isActiveMain && "ring-2 ring-primary ring-offset-2 ring-offset-background",
+                            )}
+                          >
                             {collectionsLoading ? (
                               <div className="w-full h-full rounded-xl bg-muted animate-pulse" aria-hidden />
                             ) : getCollectionImage(node.handle || "") ? (
@@ -489,70 +640,28 @@ function ProductsPage() {
                               <div className="w-full h-full rounded-xl bg-muted/50" aria-hidden />
                             )}
                           </div>
-                          <span className="text-[11px] sm:text-xs font-medium text-foreground/80 group-hover:text-foreground text-center leading-tight">
+                          <span
+                            className={cn(
+                              "text-[11px] sm:text-xs text-center leading-tight",
+                              isActiveMain ? "font-semibold text-foreground" : "font-medium text-foreground/80 group-hover:text-foreground",
+                            )}
+                          >
                             {collectionsLoading ? (
                               <span className="inline-block h-[1em] w-12 animate-pulse rounded bg-muted align-middle" aria-hidden />
                             ) : (
                               liveTitle
                             )}
                           </span>
+                          {segmentInfo ? (
+                            <span aria-hidden className={cn("h-0.5 w-6 rounded-full transition-colors", isActiveMain ? "bg-primary" : "bg-transparent")} />
+                          ) : null}
                         </button>
                       </li>
                     )
                   })
-                ) : mainCategoryTitle ? (
-                  Object.values(TAXONOMY[mainCategoryTitle].subcategories).map((sub: any) => {
-                    if (!sub.handle) return null;
-                    if (!isLiveCollection(collections, sub.handle, collectionsLoading)) return null;
-                    const isActive = sub.handle === activeSubcategoryHandle;
-                    const liveTitle = resolveLiveTitle(collections, sub);
-                    return (
-                      <li
-                        key={sub.handle}
-                        ref={isActive ? activeSubcategoryRef : undefined}
-                        className="snap-center shrink-0"
-                      >
-                        <button
-                          type="button"
-                          onClick={() => setCollection(sub.handle)}
-                          aria-current={isActive ? "page" : undefined}
-                          className="group flex flex-col items-center gap-2 w-20 sm:w-24 focus:outline-none"
-                        >
-                          <div
-                            className={cn(
-                              "size-14 sm:size-16 flex items-center justify-center rounded-xl transition-transform duration-300 group-hover:-translate-y-1",
-                              isActive && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-                            )}
-                          >
-                            {collectionsLoading ? (
-                              <div className="w-full h-full rounded-xl bg-muted animate-pulse" aria-hidden />
-                            ) : getCollectionImage(sub.handle || "") ? (
-                              <img src={getCollectionImage(sub.handle || "")!} alt={liveTitle} onError={hideBrokenImage} className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal" />
-                            ) : (
-                              <div className="w-full h-full rounded-xl bg-muted/50" aria-hidden />
-                            )}
-                          </div>
-                          <span
-                            className={cn(
-                              "text-[11px] sm:text-xs text-center leading-tight",
-                              isActive ? "font-semibold text-foreground" : "font-medium text-foreground/80 group-hover:text-foreground",
-                            )}
-                          >
-                            {collectionsLoading ? (
-                              <span className="inline-block h-[1em] w-12 animate-pulse rounded bg-muted align-middle" aria-hidden />
-                            ) : (
-                              liveTitle
-                            )}
-                          </span>
-                          <span
-                            aria-hidden
-                            className={cn("h-0.5 w-6 rounded-full transition-colors", isActive ? "bg-primary" : "bg-transparent")}
-                          />
-                        </button>
-                      </li>
-                    );
-                  })
-                ) : null}
+                ) : (
+                  subcategoryItems
+                )}
                 {/* Trailing spacer, not more container padding: Chromium and
                     WebKit both drop an overflow container's OWN padding at
                     the scrolled-to-end edge (Firefox honors it, which is why
@@ -566,6 +675,17 @@ function ProductsPage() {
                     inner content), so the row's own height is unaffected. */}
                 <li aria-hidden className="w-px shrink-0 sm:w-2" />
               </ul>
+              {/* Business Products with a category picked: that category's
+                  subcategories as a second row, same tiles and active style. */}
+              {segmentInfo && subcategoryItems ? (
+                <ul
+                  aria-label="Subcategories"
+                  className="mt-2 flex items-start justify-start gap-6 sm:gap-10 overflow-x-auto border-t border-border pt-5 pb-2 px-5 -mx-5 sm:px-8 sm:-mx-8 lg:px-12 lg:-mx-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x"
+                >
+                  {subcategoryItems}
+                  <li aria-hidden className="w-px shrink-0 sm:w-2" />
+                </ul>
+              ) : null}
             </nav>
           )}
         </div>
@@ -596,7 +716,7 @@ function ProductsPage() {
                 <div className="flex items-center justify-between gap-3 sm:justify-end">
                   <p className="text-xs text-muted-foreground" aria-live="polite">
                     {/* The count is only meaningful once the catalogue has loaded -- never a false "0 products". */}
-                    {catalogueStatus === "success" ? (
+                    {catalogueStatus === "success" && !awaitingSubcategory ? (
                       <>{visible.length} {visible.length === 1 ? "product" : "products"}</>
                     ) : (
                       <span className="inline-block h-[1em] w-16 animate-pulse rounded bg-muted align-middle" aria-hidden />
@@ -609,6 +729,8 @@ function ProductsPage() {
                           <Button
                             type="button"
                             variant="outline"
+                            // Named for screen readers: on phones the "Filter" text is hidden (icon only).
+                            aria-label={totalSelectedFilters > 0 ? `Filter (${totalSelectedFilters} selected)` : "Filter"}
                             className="h-9 gap-2 bg-white text-sm font-medium"
                           >
                             <SlidersHorizontal className="size-4" aria-hidden />
@@ -675,7 +797,7 @@ function ProductsPage() {
                         </Button>
                       </div>
                     </div>
-                  ) : catalogueStatus === "loading" || catalogueStatus === "idle" ? (
+                  ) : catalogueStatus === "loading" || catalogueStatus === "idle" || awaitingSubcategory ? (
                     // Same grid as the real results, so nothing shifts when products arrive.
                     <ProductGridSkeleton />
                   ) : catalogueStatus === "error" ? (

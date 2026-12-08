@@ -9,7 +9,7 @@
  */
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchProducts, fetchAllProducts, fetchCollections, formatMoney, type ShopifyProductNode, type ShopifyCollectionNode, type BuyerContext } from "@/lib/shopify";
+import { fetchProducts, fetchAllProducts, fetchCollections, formatDisplayPrice, type ShopifyProductNode, type ShopifyCollectionNode, type BuyerContext } from "@/lib/shopify";
 import { useBuyerContext } from "@/hooks/useBuyerContext";
 import { useB2BStore, getEffectiveCompanyLocationId } from "@/stores/b2bStore";
 import { queryLoadStatus, type LoadStatus } from "@/lib/load-status";
@@ -67,7 +67,8 @@ function nodePrice(node: ShopifyProductNode): string | undefined {
   if (!money?.amount) return undefined;
   const value = parseFloat(money.amount);
   if (!Number.isFinite(value) || value <= 0) return undefined;
-  return formatMoney(money.amount, money.currencyCode);
+  // Display string only (whole rupees); priceAmount keeps the exact value.
+  return formatDisplayPrice(money.amount, money.currencyCode);
 }
 
 /** Merge live Shopify data onto a static product; static values fill the gaps. */
@@ -538,7 +539,7 @@ function convertShopifyNode(node: ShopifyProductNode, withDetails: boolean): Pro
     summary,
     description: description || summary,
     ...(amount > 0
-      ? { price: formatMoney(node.priceRange.minVariantPrice.amount, node.priceRange.minVariantPrice.currencyCode) }
+      ? { price: formatDisplayPrice(node.priceRange.minVariantPrice.amount, node.priceRange.minVariantPrice.currencyCode) }
       : {}),
     startingPrice: variants.length > 1,
     availability: variants.some((v) => v.availableForSale) ? "In stock" : "Made to order",

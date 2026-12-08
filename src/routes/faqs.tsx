@@ -1,6 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Navbar } from '@/components/officeneed/Navbar'
 import { Footer } from '@/components/officeneed/Footer'
+import { REPLACEMENT_EXCEPTIONS, REPLACEMENT_POLICY } from '@/config/replacement-policy'
+import { PREPAID_CHECKOUT } from '@/config/prepaid-checkout'
 
 export const Route = createFileRoute('/faqs')({
   staticData: { sitemap: true },
@@ -29,9 +31,9 @@ const faqCategories = [
   {
     name: "Office Stationery",
     faqs: [
-      { question: "What is the return policy for office supplies?", answer: "All products are non-returnable and non-exchangeable. If your order arrives damaged or defective, report it in writing within 48 hours of delivery." },
+      { question: "What is your return and replacement policy?", answer: `${REPLACEMENT_POLICY.summary} ${REPLACEMENT_POLICY.windowStart} ${REPLACEMENT_POLICY.notChangeOfMind} ${REPLACEMENT_EXCEPTIONS.map((e) => e.text).join(' ')}` },
       { question: "Do you offer subscription services for regular supplies?", answer: "Yes, you can set up recurring deliveries for essential office supplies across India to ensure you never run out." },
-      { question: "Do you offer Cash on Delivery?", answer: "No. Cash on Delivery (COD) is not available. We accept online payments only." },
+      { question: "What payment methods do you accept?", answer: `All orders are placed through our ${PREPAID_CHECKOUT.title.toLowerCase()}. ${PREPAID_CHECKOUT.paymentMethods} Cash on Delivery (COD) is not offered.` },
       { question: "Do you ship internationally?", answer: "We currently ship across India only. International shipping is not available." },
     ]
   },

@@ -10,6 +10,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { clampPage, pageItems, pageSlice } from "@/lib/pagination";
 import type { LoadStatus } from "@/lib/load-status";
 import { averageRating } from "@/lib/review-ratings";
+import { invalidateReviewPool } from "@/lib/review-pool";
+import { STORE_FEEDBACK } from "@/config/customer-feedback";
 import { RatingStar } from "@/components/officeneed/RatingStar";
 import { LoadError, LoadingRegion, RatingLineSkeleton, ReviewCardSkeleton, ReviewSummarySkeleton } from "@/components/officeneed/skeletons";
 import { toast } from "sonner";
@@ -725,10 +727,27 @@ export function ProductRatingSummary({
   status?: LoadStatus;
   sectionId?: string;
 }) {
-  // A same-height placeholder while loading; nothing for zero reviews or a
-  // failed request (the reviews section itself explains a failure).
+  // A same-height placeholder while loading; nothing for a failed request
+  // (the reviews section itself explains a failure).
   if (status === "loading") return <RatingLineSkeleton />;
-  if (status !== "success" || reviews.length === 0) return null;
+  if (status !== "success") return null;
+  // No online reviews yet: Officeneed's overall customer rating, worded as a
+  // rating of the store (config/customer-feedback.ts), not of this product.
+  if (reviews.length === 0) {
+    return (
+      <p
+        className="mt-2 inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground"
+        aria-label={`Officeneed customer rating: ${STORE_FEEDBACK.average.toFixed(1)} out of 5 from ${STORE_FEEDBACK.customers} customers`}
+        data-store-rating
+      >
+        <StarRow rating={STORE_FEEDBACK.average} size="sm" />
+        <span aria-hidden="true">
+          <span className="font-medium text-foreground">{STORE_FEEDBACK.average.toFixed(1)}</span> · Officeneed customer rating (
+          {STORE_FEEDBACK.customers} customers)
+        </span>
+      </p>
+    );
+  }
   const avg = averageRating(reviews.map((r) => r.rating));
 
   return (
@@ -822,6 +841,8 @@ export function ProductReviews({
         toast.error(result.error);
         return;
       }
+      // Refresh the review highlights so this review joins them once approved.
+      invalidateReviewPool();
       toast.success("Thank you! Your review has been submitted for moderation.");
       setShowForm(false);
       setTimeout(() => {
@@ -847,6 +868,7 @@ export function ProductReviews({
       return;
     }
 
+    invalidateReviewPool();
     toast.success("Thank you! Your review has been submitted for moderation.");
     setShowForm(false);
     

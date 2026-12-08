@@ -121,13 +121,12 @@ export function getLiveNavLabel(
   return resolveLiveTitle(collections, match.node);
 }
 
+/**
+ * Footer "Shop" shortcuts that aren't categories. The footer's category links
+ * come straight from `primaryNavCategories` + `navCategoryTarget` (exactly
+ * what the navbar renders), so their names and destinations can't drift.
+ */
 export const footerShopTargets: Record<string, ProductsLinkTarget> = {
   "Shop All": {},
   Bestsellers: { sort: "Featured" },
-  "Officeneed Exclusive": { collection: TAXONOMY["Officeneed Exclusive"].handle! },
-  "Corporate Gifting": { collection: TAXONOMY["Corporate Gifting"].handle! },
-  "Office Stationery": { collection: TAXONOMY["Office Stationery"].handle! },
-  "Computer Peripherals": { collection: TAXONOMY["Computer Peripherals"].handle! },
-  "Fragrance Gifting": { collection: TAXONOMY["Fragrance Gifting"].handle! },
-  "Fragrance & Luxury Gifting": { collection: TAXONOMY["Fragrance Gifting"].handle! },
 };

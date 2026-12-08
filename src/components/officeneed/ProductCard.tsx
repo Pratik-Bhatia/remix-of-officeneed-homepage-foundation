@@ -12,12 +12,14 @@ import { useNormalizedImageScale } from "@/lib/image-content-scale";
 import { useShopifyCollections } from "@/lib/shopify-overlay";
 import { shopifyImageSrcSet, shopifyImageUrl } from "@/lib/shopify-image";
 import { getDiscount } from "@/lib/discount";
-import { formatMoney } from "@/lib/shopify";
+import { formatDisplayPrice } from "@/lib/shopify";
+import { productDisplayTitle } from "@/lib/product-title";
 import { DiscountBadge } from "@/components/officeneed/DiscountBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUnavailable } from "@/components/officeneed/skeletons";
 import { RatingStar } from "@/components/officeneed/RatingStar";
-import { useProductRating } from "@/hooks/useProductRating";
+import { useProductRatingState } from "@/hooks/useProductRating";
+import { STORE_FEEDBACK } from "@/config/customer-feedback";
 import { formatAverage } from "@/lib/review-ratings";
 
 // Grid cards never render wider than a few hundred px -- 600 comfortably
@@ -128,8 +130,10 @@ function ProductCardImpl({
   const { collections } = useShopifyCollections();
   const isSaved = savedHandles.includes(product.slug);
   const discount = getDiscount(product.priceAmount, product.compareAtAmount);
+  // Display-only (trailing SKU code removed); product.name stays the Shopify title.
+  const displayTitle = productDisplayTitle(product);
   // Approved-review summary from the one shared, cached request (never per card).
-  const rating = useProductRating(product.slug);
+  const { summary: rating, loaded: ratingsLoaded } = useProductRatingState(product.slug);
 
   // Officeneed Exclusive's source photos have inconsistent product-to-frame
   // fill ratios (see image-content-scale.ts) -- normalize perceived size
@@ -262,13 +266,16 @@ function ProductCardImpl({
   };
 
   return (
-    <div ref={cardRef} className={cn("relative h-full", className)}>
+    // A flex column, not h-full: as a grid or flex-row item it stretches to
+    // the row height either way (h-full blocks stretching in a flex row, e.g.
+    // the homepage carousels), so every card in a row is equally tall.
+    <div ref={cardRef} className={cn("relative flex flex-col", className)}>
       <Link
         to="/products/$slug"
         params={{ slug: product.slug }}
-        aria-label={`View ${product.name}`}
+        aria-label={`View ${displayTitle}`}
         preload="intent"
-        className="group flex h-full flex-col outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        className="group flex flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         {/* The white rounded/shadowed "card" surface belongs to the image
             only -- vendor/title/price below sit directly on the page
@@ -351,19 +358,29 @@ function ProductCardImpl({
             then price stacked BELOW it (never beside it) -- price given
             more size/weight than the title so it reads as the stronger
             element, while staying in the same font family/color system. */}
-        <div className="mt-2.5 flex flex-1 flex-col items-center gap-1 px-1 pb-1 text-center">
+        <div className="@container mt-2.5 flex flex-1 flex-col items-center gap-1 px-1 pb-1 text-center">
           {showEyebrow && (
             <p className="text-eyebrow text-muted-foreground">
               {product.vendor || eyebrowLabel(collections, product.subcategories[0] ?? product.category)}
             </p>
           )}
-          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-foreground sm:text-base">
-            {product.name}
+          {/* Natural height, two lines max (longer titles are clamped). No
+              reserved second line: alignment comes from the price row below. */}
+          <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-foreground sm:text-base" title={displayTitle}>
+            {displayTitle}
           </h3>
           {/* Selling price and (when discounted) the crossed-out original
               share one baseline-aligned row; wraps only if the pair truly
-              can't fit the card width. */}
-          <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 sm:gap-x-2">
+              can't fit the card width. It sits directly under the title (no
+              bottom pinning), so a one-line title never leaves a gap above
+              the price -- in rows mixing one- and two-line titles the prices
+              sit at slightly different heights, by choice. */}
+          {/* Narrow cards (under 17rem, where an inline rating would wrap on
+              some cards and not others) always put the rating on its own
+              line for a consistent look; wider cards keep it inline beside
+              the price. */}
+          <p className="flex max-w-full flex-col items-center gap-y-0.5 @[17rem]:flex-row @[17rem]:flex-wrap @[17rem]:items-baseline @[17rem]:justify-center @[17rem]:gap-x-2">
+            <span className="inline-flex items-baseline gap-x-1.5 sm:gap-x-2">
             <span className="text-base font-normal tabular-nums text-foreground sm:text-lg">
               {pricePending ? (
                 <span className="inline-block h-[1em] w-16 animate-pulse rounded bg-muted align-middle" aria-hidden />
@@ -378,13 +395,14 @@ function ProductCardImpl({
             </span>
             {!pricePending && discount ? (
               <span className="text-xs tabular-nums text-muted-foreground line-through sm:text-sm">
-                {formatMoney(discount.compareAtAmount, product.currencyCode ?? "INR")}
+                {formatDisplayPrice(discount.compareAtAmount, product.currencyCode ?? "INR")}
               </span>
             ) : null}
-            {/* Compact rating, secondary to the price: only for products with
-                approved reviews (nothing while loading, on failure, or with
-                no reviews). One unbreakable unit -- if a narrow card can't
-                fit it, the row's existing wrap moves it whole, never split. */}
+            </span>
+            {/* Compact rating, secondary to the price: the product's approved
+                reviews, else Officeneed's overall rating (nothing while
+                loading or on failure). One unbreakable unit -- if a narrow
+                card can't fit it, the row's existing wrap moves it whole. */}
             {rating ? (
               <span
                 role="img"
@@ -394,6 +412,21 @@ function ProductCardImpl({
                 <RatingStar className="size-3 self-center sm:size-3.5" />
                 <span aria-hidden="true" className="font-medium text-foreground">{formatAverage(rating.average)}</span>
                 <span aria-hidden="true">({rating.count})</span>
+              </span>
+            ) : ratingsLoaded ? (
+              // No reviews of its own: Officeneed's overall customer rating
+              // (config/customer-feedback.ts), labelled as the store's --
+              // only once reviews have loaded, so it never flashes before a
+              // product's own rating.
+              <span
+                role="img"
+                className="ml-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] tabular-nums text-foreground/70 sm:text-sm"
+                aria-label={`Officeneed customer rating: ${formatAverage(STORE_FEEDBACK.average)} out of 5 from ${STORE_FEEDBACK.customers} customers`}
+                data-store-rating
+              >
+                <RatingStar className="size-3 self-center sm:size-3.5" />
+                <span aria-hidden="true" className="font-medium text-foreground">{formatAverage(STORE_FEEDBACK.average)}</span>
+                <span aria-hidden="true">· Officeneed rating</span>
               </span>
             ) : null}
           </p>

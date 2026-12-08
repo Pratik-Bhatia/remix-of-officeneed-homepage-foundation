@@ -38,3 +38,48 @@ test("cased duplicates collapse into one option", () => {
   const g = buildFilterGroups("Computer Peripherals", [prod("a", ["Mouse"]), prod("b", ["mouse"])]);
   assert.deepEqual(g.find((x) => x.id === "type").options, [{ value: "mouse", label: "Mouse" }]);
 });
+
+// ---- Brand (Shopify vendor) ----
+import { facetCounts } from "./filters.ts";
+const frag = (title, vendor, tags = [], price = 1000) => ({
+  title, priceAmount: price,
+  filterAttributes: deriveFilterAttributes({ title, vendor, tags, description: "" }, "Fragrance Gifting"),
+});
+const armaf = frag("Club de Nuit", "Armaf", ["Men Deodorant"], 1200);
+const armaf2 = frag("Untold", "armaf ", [], 2500);
+const versace = frag("Eros", "Versace", ["Women Deodorant"], 4000);
+const blank = frag("Unbranded", "  ", [], 900);
+const fragAll = [versace, armaf, blank, armaf2];
+
+test("brand comes from the vendor only: trimmed, never blank, never from the title", () => {
+  assert.deepEqual(armaf.filterAttributes.brand, ["Armaf"]);
+  assert.equal(blank.filterAttributes.brand, undefined);
+  assert.equal(frag("Armani Acqua di Gio", "", []).filterAttributes.brand, undefined);
+  // no brand kind for Officeneed Exclusive
+  assert.equal(deriveFilterAttributes({ title: "x", vendor: "OFFICENEED", tags: [] }, "Officeneed Exclusive").brand, undefined);
+});
+
+test("brand options: unique (case-insensitive), alphabetical, no blank option", () => {
+  const g = buildFilterGroups("Fragrance Gifting", fragAll).find((x) => x.id === "brand");
+  assert.deepEqual(g.options.map((o) => o.label), ["Armaf", "Versace"]);
+});
+
+test("brand group is hidden while a view has only one brand", () => {
+  assert.equal(buildFilterGroups("Fragrance Gifting", [armaf, armaf2]).some((x) => x.id === "brand"), false);
+  assert.equal(buildFilterGroups("Corporate Gifting", [{ filterAttributes: { brand: ["OFFICENEED"] } }]).some((x) => x.id === "brand"), false);
+});
+
+test("multi-select brands combine with OR, and AND with other groups", () => {
+  const pick = (f) => fragAll.filter((p) => productMatchesFilters(p, f)).map((p) => p.title);
+  assert.deepEqual(pick({ brand: ["Armaf", "Versace"] }), ["Eros", "Club de Nuit", "Untold"]);
+  assert.deepEqual(pick({ brand: ["Armaf"], gender: ["men"] }), ["Club de Nuit"]);
+});
+
+test("brand counts follow the other active filters, not the brand selection itself", () => {
+  const buckets = [{ value: "under_2000", test: (a) => a < 2000 }];
+  const counts = (f) => Object.fromEntries(facetCounts(fragAll, f, buckets, "brand"));
+  assert.deepEqual(counts({}), { versace: 1, armaf: 2 });
+  assert.deepEqual(counts({ brand: ["Armaf"] }), { versace: 1, armaf: 2 }); // siblings stay pickable
+  assert.deepEqual(counts({ gender: ["women"] }), { versace: 1 });           // armaf drops to 0
+  assert.deepEqual(counts({ price: ["under_2000"] }), { armaf: 1 });
+});

@@ -4,12 +4,18 @@ import { trackGoogleViewItem, trackGoogleBeginCheckout } from "@/lib/google-anal
 import { useMemo, useState, useRef, useEffect, lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { Minus, Plus, ChevronLeft, ChevronRight, Loader2, ZoomIn, X, ShieldCheck, Lock, Award, Truck, BadgeCheck, Heart } from "lucide-react";
+import { Minus, Plus, ChevronLeft, ChevronRight, Loader2, ZoomIn, X, ShieldCheck, Lock, Award, Truck, ReceiptText, Heart } from "lucide-react";
 import { Navbar } from "@/components/officeneed/Navbar";
 import { Footer } from "@/components/officeneed/Footer";
 import { ProductCard } from "@/components/officeneed/ProductCard";
 import { ProductCouponOffer } from "@/components/officeneed/ProductCouponOffer";
 import { PriceTaxNote } from "@/components/officeneed/PriceTaxNote";
+import { productDisplayTitle } from "@/lib/product-title";
+import { AuthenticityBadge } from "@/components/officeneed/AuthenticityBadge";
+import { ReplacementPolicyDetails } from "@/components/officeneed/ReplacementPolicyDetails";
+import { CheckoutRedirectOverlay, useCheckoutRedirect } from "@/components/officeneed/CheckoutRedirect";
+import { WhatsAppEnquiryLink } from "@/components/officeneed/WhatsAppEnquiryLink";
+import { isWhatsAppEnquiryEligible } from "@/lib/whatsapp-enquiry";
 import { getPromotionForProduct } from "@/config/promotions";
 import { useCouponStore } from "@/stores/couponStore";
 import { DiscountBadge } from "@/components/officeneed/DiscountBadge";
@@ -33,7 +39,7 @@ import { cn } from "@/lib/utils";
 import { getProductBySlug, getRelatedProducts } from "@/lib/products";
 import { shopifyImageUrl, shopifyImageSrcSet } from "@/lib/shopify-image";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
-import { fetchProductByHandle, fetchRelatedProducts, formatMoney, type ShopifyProductNode, type ShopifyVariantNode, type BuyerContext } from "@/lib/shopify";
+import { fetchProductByHandle, fetchRelatedProducts, formatDisplayPrice, type ShopifyProductNode, type ShopifyVariantNode, type BuyerContext } from "@/lib/shopify";
 import { loadProductDetailParsers, mergeProduct, shopifyNodeToProduct, useShopifyCollections, useB2BPriceOverlayMap, useB2BQuantityRuleOverlayMap } from "@/lib/shopify-overlay";
 import type { LoadStatus } from "@/lib/load-status";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -238,7 +244,7 @@ export const Route = createFileRoute("/products/$slug")({
         : null;
     const title = variantLabel ? `${p.name} – ${variantLabel} — Officeneed` : `${p.name} — Officeneed`;
     const description = variantLabel && shareVariant
-      ? `${p.name} (${variantLabel}) — ${formatMoney(shareVariant.price.amount, shareVariant.price.currencyCode)}. ${p.summary}`.slice(0, 300)
+      ? `${p.name} (${variantLabel}) — ${formatDisplayPrice(shareVariant.price.amount, shareVariant.price.currencyCode)}. ${p.summary}`.slice(0, 300)
       : p.summary;
     const canonical = `${BASE}/products/${params.slug}`;
     const url = shareVariant ? `${canonical}?variant=${numericId(shareVariant.id)}` : canonical;
@@ -435,6 +441,7 @@ function ProductDetail() {
   // they currently call the same underlying handleBuyNow().
   const [isAddingToCart, setIsAddingToCart] = useState(false);
   const [isBuyingNow, setIsBuyingNow] = useState(false);
+  const checkoutRedirect = useCheckoutRedirect();
   const [customizerOpen, setCustomizerOpen] = useState(false);
   // Once true, stays true for the rest of this PDP visit -- gates whether
   // ProductCustomizer (lazy-loaded above) is mounted at all, so its chunk
@@ -545,17 +552,26 @@ function ProductDetail() {
         const rect = purchaseSectionRef.current.getBoundingClientRect();
         setShowStickyBar(rect.bottom < 0);
       }
-      if (corporateCtaRef.current) {
-        const ctaRect = corporateCtaRef.current.getBoundingClientRect();
-        const overlapsCorner =
-          ctaRect.right > window.innerWidth - WIDGET_CORNER_PX &&
-          ctaRect.bottom > window.innerHeight - WIDGET_CORNER_PX &&
-          ctaRect.top < window.innerHeight &&
-          ctaRect.left < window.innerWidth;
-        setCtaOverlapsWidget(overlapsCorner);
-      } else {
-        setCtaOverlapsWidget(false);
-      }
+      // The Corporate Gifting CTA and the WhatsApp enquiry pill (full width
+      // on phones, so it passes under the launcher as the page scrolls).
+      // LEAD_PX starts hiding the launcher a little BEFORE either reaches its
+      // corner -- the launcher fades out over 300ms, so hiding only on
+      // contact let them touch for a frame or two while it faded.
+      const LEAD_PX = 48;
+      const corner = [corporateCtaRef.current, document.querySelector<HTMLElement>("[data-whatsapp-enquiry]")];
+      setCtaOverlapsWidget(
+        corner.some((el) => {
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          return (
+            r.width > 0 &&
+            r.right > window.innerWidth - WIDGET_CORNER_PX &&
+            r.bottom > window.innerHeight - WIDGET_CORNER_PX - LEAD_PX &&
+            r.top < window.innerHeight + LEAD_PX &&
+            r.left < window.innerWidth
+          );
+        }),
+      );
     };
 
     window.addEventListener("scroll", handleScroll, { passive: true });
@@ -942,7 +958,10 @@ function ProductDetail() {
   const handleBuyNowCheckout = async () => {
     if (!validatePurchasable()) return;
     if (!node || !selectedVariant) return;
-    const win = window.open("", "_blank");
+    // Loading screen from this instant until the browser leaves for
+    // Shopify checkout in this same tab (no new tab). false = a checkout is
+    // already starting, so a repeat click can't create a second cart.
+    if (!checkoutRedirect.start()) return;
     try {
       const checkoutUrl = await createStandaloneCheckout({
         product: { node },
@@ -956,7 +975,7 @@ function ProductDetail() {
         // createStandaloneCheckout() already shows its own toast on every
         // failure path before returning null -- do not add a second one
         // here, or the shopper would see two error toasts for one failure.
-        win?.close();
+        checkoutRedirect.reset();
         return;
       }
       trackInitiateCheckout([{ variantId: selectedVariant.id, quantity, price: selectedVariant.price ?? node.priceRange?.minVariantPrice }]);
@@ -970,10 +989,9 @@ function ProductDetail() {
           },
         ],
       });
-      if (win) win.location.href = checkoutUrl;
-      else window.open(checkoutUrl, "_blank");
+      checkoutRedirect.redirect(checkoutUrl);
     } catch {
-      win?.close();
+      checkoutRedirect.reset();
       toast.error("Couldn't start checkout. Please try again.");
     }
   };
@@ -1045,7 +1063,7 @@ function ProductDetail() {
   // (CartLineItem.tsx, Shopify's own cart cost) -- this is only the PDP's
   // own per-unit price display, which must never do that math itself.
   const displayPrice = hasNumericPrice
-    ? formatMoney(unitAmount, currency)
+    ? formatDisplayPrice(unitAmount, currency)
     : product.price;
   const compareAmount = selectedVariant?.compareAtPrice
     ? parseFloat(selectedVariant.compareAtPrice.amount)
@@ -1107,6 +1125,7 @@ function ProductDetail() {
 
   return (
     <div className="min-h-screen bg-background">
+      <CheckoutRedirectOverlay open={checkoutRedirect.active} />
       <Navbar />
       <main className="w-full overflow-clip">
         <div className="mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-8 sm:py-10 lg:px-12 lg:py-14">
@@ -1348,9 +1367,11 @@ function ProductDetail() {
                   its parent's at every breakpoint -- no max-width/fixed-
                   width/reserved-column anywhere in this element or its
                   ancestors). */}
-              <h1 className="text-product-title mt-2 w-full min-w-0 font-semibold tracking-tight text-foreground [overflow-wrap:anywhere] [text-wrap:wrap]">{product.name}</h1>
+              <h1 className="text-product-title mt-2 w-full min-w-0 font-semibold tracking-tight text-foreground [overflow-wrap:anywhere] [text-wrap:wrap]">{productDisplayTitle(product)}</h1>
               <ProductRatingSummary reviews={reviews} status={reviewsStatus} />
-              
+              {/* Perfume-only, and only once sourcing is verified -- renders nothing otherwise. */}
+              <AuthenticityBadge collectionHandles={product.collectionHandles} tags={product.tags} className="mt-3" />
+
               <div className="mt-6 flex flex-col space-y-5">
                 {/* Price and SKU row */}
                 <div>
@@ -1365,7 +1386,7 @@ function ProductDetail() {
                       </p>
                       {showCompareAt ? (
                         <p className="text-sm tabular-nums text-muted-foreground line-through">
-                          {formatMoney(compareAmount, currency)}
+                          {formatDisplayPrice(compareAmount, currency)}
                         </p>
                       ) : null}
                       {!pricePending ? <DiscountBadge price={unitAmount} compareAtPrice={compareAmount} /> : null}
@@ -1504,15 +1525,15 @@ function ProductDetail() {
                       size="lg"
                       onClick={handleAddToCartClick}
                       disabled={isAddingToCart || (!!selectedVariant && !selectedVariant.availableForSale)}
-                      className="flex-1 h-[52px] text-[13px] font-semibold tracking-wide uppercase bg-secondary text-secondary-foreground hover:bg-secondary/80 border border-border/80 shadow-none rounded-md"
+                      className="flex-1 h-[52px] text-[13px] font-semibold tracking-wide uppercase bg-white text-[#111111] hover:bg-[#F5F5F5] border-[1.5px] border-[#111111] shadow-none rounded-md"
                     >
                       {isAddingToCart ? <Loader2 className="size-4 animate-spin" /> : isItemInCart ? "View Cart" : "Add to Cart"}
                     </Button>
                     <Button
                       size="lg"
                       onClick={handleBuyNowClick}
-                      disabled={isBuyingNow || (!!selectedVariant && !selectedVariant.availableForSale)}
-                      className="flex-1 h-[52px] text-[13px] font-semibold tracking-wide uppercase bg-foreground text-background hover:bg-foreground/90 shadow-none rounded-md"
+                      disabled={isBuyingNow || checkoutRedirect.active || (!!selectedVariant && !selectedVariant.availableForSale)}
+                      className="flex-1 h-[52px] text-[13px] font-semibold tracking-wide uppercase bg-[#111111] text-white hover:bg-[#111111]/90 shadow-none rounded-md"
                     >
                       {isBuyingNow ? <Loader2 className="size-4 animate-spin" /> : selectedVariant && !selectedVariant.availableForSale ? "Sold out" : "Buy Now"}
                     </Button>
@@ -1534,7 +1555,7 @@ function ProductDetail() {
                   embedded. */}
               {product.category === "Corporate Gifting" && (
                 <div ref={corporateCtaRef} className="mt-8 @container">
-                  <div className="rounded-xl bg-muted/30 border border-border p-5 @[600px]:p-6 flex flex-col @[400px]:flex-row @[400px]:items-center gap-3 @[400px]:gap-4 @[600px]:gap-5">
+                  <div className="rounded-xl bg-muted/30 border border-border p-5 @[600px]:p-6 flex flex-col @[480px]:flex-row @[480px]:items-center gap-3 @[480px]:gap-4">
                     <div className="min-w-0 flex-1">
                       <h3 className="text-lg font-semibold text-foreground">Make It Yours</h3>
                       <p className="text-sm text-muted-foreground mt-1.5 leading-[1.5]">
@@ -1543,7 +1564,7 @@ function ProductDetail() {
                     </div>
                     <Button
                       size="lg"
-                      className="w-full @[400px]:w-[180px] @[600px]:w-[205px] @[760px]:w-[230px] whitespace-normal text-center leading-tight px-4 py-2.5 min-h-11 shrink-0"
+                      className="w-full @[480px]:w-auto whitespace-nowrap text-center leading-tight px-[22px] py-3 min-h-11 shrink-0 bg-[#D4B46A] text-[#111111] font-semibold hover:bg-[#C7A455]"
                       onClick={() => {
                         setHasOpenedCustomizer(true);
                         setCustomizerOpen(true);
@@ -1656,13 +1677,33 @@ function ProductDetail() {
                   </div>
                 )}
                 <div className="flex flex-col items-center justify-start text-center">
-                  <BadgeCheck className="size-5 mb-1 text-foreground/70" />
-                  <span className="text-[10px] leading-tight font-medium uppercase tracking-wider text-muted-foreground">100%<br/>Guaranteed</span>
+                  <ReceiptText className="size-5 mb-1 text-foreground/70" />
+                  <span className="text-[10px] leading-tight font-medium uppercase tracking-wider text-muted-foreground">GST<br/>Invoice</span>
                 </div>
               </div>
 
+              {/* Secondary enquiry (not a purchase action): built from the
+                  live title / selected variant / quantity on every render.
+                  Not offered for Office Stationery -- see whatsapp-enquiry.ts. */}
+              {isWhatsAppEnquiryEligible(product.collectionHandles) ? (
+                <WhatsAppEnquiryLink
+                  className="mt-5 mb-6 flex justify-center"
+                  // Same title as the page heading: the Shopify title minus a
+                  // trailing SKU (e.g. "... - H922"), which would otherwise
+                  // contradict the selected variant's own SKU line.
+                  title={productDisplayTitle(product)}
+                  sku={selectedVariant?.sku}
+                  options={selectedVariant?.selectedOptions}
+                  quantity={quantity}
+                  path={`/products/${slug}`}
+                />
+              ) : null}
+
               {/* Product Information Accordions */}
-              <ProductInformation product={product} />
+              <ProductInformation
+                product={product}
+                replacementPolicy={<ReplacementPolicyDetails collectionHandles={product.collectionHandles} />}
+              />
             </div>
           </div>
 
@@ -1726,7 +1767,7 @@ function ProductDetail() {
             <div className="flex items-center gap-4 flex-1 min-w-0">
               <img src={shopifyImageUrl(activeMedia?.url ?? product.images[0], 100)} loading="lazy" onError={hideBrokenImage} className="size-12 shrink-0 rounded-md object-contain bg-secondary/30 border border-border p-0.5" alt="" />
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium truncate text-foreground">{product.name}</p>
+                <p className="text-sm font-medium truncate text-foreground">{productDisplayTitle(product)}</p>
                 <p className="text-sm font-medium text-muted-foreground">{pricePending ? priceSkeleton : displayPrice}</p>
               </div>
             </div>
@@ -1786,7 +1827,7 @@ function ProductDetail() {
                 onError={hideBrokenImage}
               />
               <div className="min-w-0 flex-1 pt-0.5">
-                <p className="text-[13px] font-medium leading-snug text-foreground line-clamp-2">{product.name}</p>
+                <p className="text-[13px] font-medium leading-snug text-foreground line-clamp-2">{productDisplayTitle(product)}</p>
                 <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
                   {pricePending ? priceSkeleton : displayPrice}
                 </p>

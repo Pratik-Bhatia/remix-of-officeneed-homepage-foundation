@@ -5,7 +5,10 @@ import { primaryNavCategories, navCategoryTarget, getLiveNavLabel } from "@/lib/
 import { useShopifyCollections } from "@/lib/shopify-overlay";
 import { hideBrokenImage } from "@/components/officeneed/skeletons";
 import { shopifyImageSrcSet, shopifyImageUrl } from "@/lib/shopify-image";
-import exclusiveLogo from "@/assets/officeneed-exclusive-logo.svg.asset.json";
+// Bundled copy of the Lovable-hosted brand mark (same 7,337-byte file): the
+// "/__l5e/..." asset URL only resolves on Lovable hosting, so it 404'd
+// everywhere else (localhost, previews) and the tile showed no image.
+import exclusiveLogoUrl from "@/assets/officeneed-exclusive-logo.svg";
 
 // Rendered width of a tile's image, per breakpoint of the grid below: the
 // container (max 1600px, px-5 / sm:px-8 / lg:px-12), the column gaps
@@ -58,7 +61,7 @@ export function ShopByCategory() {
             // The Exclusive card always renders the owner-supplied brand mark
             // (180x180.svg, CDN-hosted) instead of the Shopify-hosted
             // collection image.
-            const image = isExclusive ? exclusiveLogo.url : getImage(target.collection);
+            const image = isExclusive ? exclusiveLogoUrl : getImage(target.collection);
 
             return (
               <Link

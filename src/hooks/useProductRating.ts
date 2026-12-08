@@ -66,3 +66,20 @@ export function useProductRating(handle: string): RatingSummary | undefined {
   });
   return data;
 }
+
+/**
+ * Same shared request as useProductRating, plus whether it has finished
+ * successfully -- so a card can tell "this product has no reviews" apart
+ * from "still loading" or "request failed".
+ */
+export function useProductRatingState(handle: string): { summary: RatingSummary | undefined; loaded: boolean } {
+  const { data, isSuccess } = useQuery({
+    queryKey: ["reviews", "rating-summaries"],
+    queryFn: fetchRatingSummaries,
+    select: (summaries: Map<string, RatingSummary>) => summaries.get(handle),
+    staleTime: 5 * 60 * 1000,
+    gcTime: 30 * 60 * 1000,
+    retry: 1,
+  });
+  return { summary: data, loaded: isSuccess };
+}

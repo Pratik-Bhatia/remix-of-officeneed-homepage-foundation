@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { Navbar } from '@/components/officeneed/Navbar'
 import { Footer } from '@/components/officeneed/Footer'
+import { ALL_CLIENT_LOGOS } from '@/lib/client-logos'
 
 export const Route = createFileRoute('/clients')({
   staticData: { sitemap: true },
@@ -18,22 +19,9 @@ export const Route = createFileRoute('/clients')({
   }),
 })
 
-// Automatically import all images from the client-logos directory
-const logoModules = import.meta.glob('@/assets/client-logos/*.{png,jpg,jpeg,svg}', { eager: true }) as Record<string, { default: string }>;
-const LOGO_NAMES: Record<string, string> = {
-  'BAJAJFINSV': 'Bajaj Finserv', 'Bajaj-Allianz': 'Bajaj Allianz Life Insurance', 'Bank-of-Baroda': 'Bank of Baroda',
-  'DY patil': 'DY Patil International University', 'Godrej': 'Godrej Properties', 'Mega-Fibre': 'Mega Fibre',
-  'Physcis': 'Physics Wallah', 'Roche': 'Roche', 'Symbiosis': 'Symbiosis', 'Thermax': 'Thermax', 'alfa-laval': 'Alfa Laval',
-  'bal-raksha': 'Bal Raksha Bharat', 'ccpl': 'CCPL', 'cenomi': 'Cenomi', 'cocoa melts': 'Cocoa Melts',
-  'deutsche-bank': 'Deutsche Bank', 'hdfc': 'HDFC Bank', 'jw marriot': 'JW Marriott', 'kawasaki': 'Kawasaki',
-  'sidbi': 'SIDBI', 'nippon': 'Nippon India Mutual Fund', 'pune metro': 'Pune Metro', 'sbi': 'State Bank of India',
-  'siemens': 'Siemens', 'tata-aig': 'Tata AIG', 'wendy': "Wendy's",
-}
-const logos = Object.entries(logoModules).map(([path, mod]) => {
-  const file = path.split('/').pop() ?? ''
-  const key = Object.keys(LOGO_NAMES).find(k => file.toLowerCase().includes(k.toLowerCase()))
-  return { src: mod.default, name: key ? LOGO_NAMES[key] : '' }
-});
+// Same list the homepage logo strip uses (see lib/client-logos.ts); this page
+// keeps showing every file, as before.
+const logos = ALL_CLIENT_LOGOS
 
 function ClientsPage() {
   return (

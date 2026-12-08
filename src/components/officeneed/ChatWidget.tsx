@@ -959,7 +959,8 @@ export function ChatWidget() {
     <>
       {/* Floating Launcher Button -- the single OfficeGPT entry point */}
       <div className={cn(
-        "fixed bottom-6 right-6 z-[100] transition-all duration-300",
+        // Same 24px offsets as before, never inside a device safe area (the site's existing max(...env()) pattern).
+        "fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-[100] transition-all duration-300",
         open || navOverlayOpen || stickyBarOpen || customizerOpen || footerVisible || ctaOverlapOpen || imageViewerOpen || cartDrawerOpen || onCartPage ? "opacity-0 pointer-events-none translate-y-4 scale-95" : "opacity-100 translate-y-0 scale-100"
       )}>
         <button
