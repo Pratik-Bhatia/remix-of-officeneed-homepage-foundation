@@ -336,10 +336,11 @@ function ProductCardImpl({
               imageFailed && !showingHoverImage && "invisible",
             )}
           />
-          {/* Top-left stack: rating first, then the existing product and
-              discount badges. The heart owns top-right; max-w leaves clear
-              space between them even on the narrowest two-column grids. */}
-          {displayRating !== undefined || product.badge || (!pricePending && discount) ? (
+          {/* Top-left stack: rating first, then the optional product badge.
+              The discount badge lives in the price row below. The heart owns
+              top-right; max-w leaves clear space between them even on the
+              narrowest two-column grids. */}
+          {displayRating !== undefined || product.badge ? (
             <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-3.5rem)] flex-col items-start gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
               {displayRating !== undefined ? (
                 <span
@@ -356,13 +357,6 @@ function ProductCardImpl({
                 <span className="rounded-full bg-primary px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-primary-foreground">
                   {product.badge}
                 </span>
-              ) : null}
-              {!pricePending ? (
-                <DiscountBadge
-                  price={product.priceAmount}
-                  compareAtPrice={product.compareAtAmount}
-                  className="px-1.5 py-0.5 text-[0.58rem] sm:px-2.5 sm:py-1 sm:text-[0.62rem]"
-                />
               ) : null}
             </div>
           ) : null}
@@ -386,10 +380,10 @@ function ProductCardImpl({
           <h3 className="line-clamp-2 text-sm font-semibold leading-snug text-foreground sm:text-base" title={displayTitle}>
             {displayTitle}
           </h3>
-          {/* Selling price and (when discounted) the crossed-out original
-              share one baseline-aligned row; wraps only if the pair truly
-              can't fit the card width. */}
-          <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 sm:gap-x-2">
+          {/* Selling price and, when discounted, the crossed-out original
+              plus the "X% OFF" pill share one centered row; it wraps only
+              when a narrow mobile card can't fit all three. */}
+          <p className="flex max-w-full flex-wrap items-center justify-center gap-1.5">
             <span className="text-base font-normal tabular-nums text-foreground sm:text-lg">
               {pricePending ? (
                 <span className="inline-block h-[1em] w-16 animate-pulse rounded bg-muted align-middle" aria-hidden />
@@ -406,6 +400,13 @@ function ProductCardImpl({
               <span className="text-xs tabular-nums text-muted-foreground line-through sm:text-sm">
                 {formatDisplayPrice(discount.compareAtAmount, product.currencyCode ?? "INR")}
               </span>
+            ) : null}
+            {!pricePending ? (
+              <DiscountBadge
+                price={product.priceAmount}
+                compareAtPrice={product.compareAtAmount}
+                className="rounded-[4px] bg-[#111111] px-[7px] py-[3px] text-[11px] font-semibold leading-none tracking-normal text-white"
+              />
             ) : null}
           </p>
         </div>

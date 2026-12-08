@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Search, SlidersHorizontal, PackageSearch } from "lucide-react";
+import { Search, SlidersHorizontal, PackageSearch, LayoutGrid } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { Sheet, SheetContent, SheetTrigger, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -57,6 +57,63 @@ const categoryImages: Record<string, string> = {
   "Officeneed Exclusive": "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=300&q=75",
   "Fragrance Gifting": "https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=300&q=75",
   "All Products": "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=300&q=75",
+};
+
+// Subcategory strip, one standard design for every main category: a leading
+// "All" tab, then the subcategories in a display order with short single-line
+// labels. Labels/order are display-only -- the taxonomy.ts keys ("Metal Pen",
+// "Drinkware & Utensils", "Pen", ...) and their handles/URLs stay untouched,
+// because branding limits, printable areas and the chat flow are keyed on
+// them. Because the category page itself is the "All" tab, opening a main
+// category no longer auto-redirects to its first subcategory.
+type StripConfig = {
+  /** Taxonomy keys in display order; any key not listed follows in taxonomy order. */
+  order?: string[];
+  /** Taxonomy key -> strip label. Unlisted keys use the live Shopify title. */
+  labels?: Record<string, string>;
+  /** "dense" spreads 8+ tabs edge to edge from 1024px; "sparse" left-aligns them. */
+  density: "dense" | "sparse";
+  /** Use each subcategory's first product photo instead of its collection image. */
+  productThumbnails?: boolean;
+};
+const stripConfigs: Record<MainCategory, StripConfig> = {
+  "Corporate Gifting": {
+    order: ["Gift Sets", "Drinkware & Utensils", "Diaries", "Bags", "Electronics", "Metal Pen", "Mobile Stand", "Keychains", "Luxury Pens"],
+    labels: { "Drinkware & Utensils": "Drinkware", "Metal Pen": "Metal Pens", "Mobile Stand": "Mobile Stands" },
+    density: "dense",
+  },
+  "Fragrance Gifting": {
+    labels: {
+      "European Perfume": "European Perfumes",
+      "Middle Eastern Perfume": "Middle Eastern Perfumes",
+      "Body Deodorant": "Body Deodorants",
+      "Perfume Gift Set": "Perfume Gift Sets",
+    },
+    density: "sparse",
+  },
+  "Office Stationery": {
+    labels: {
+      "Files and Folders": "Files & Folders",
+      "Printing Papers": "Printing Paper",
+      "Staplers and Punching": "Staplers & Punches",
+      Pen: "Pens & Pencils",
+      Calculator: "Calculators",
+      Tape: "Tapes",
+      "Sticky Notes": "Sticky Notes",
+      "Pins & Clips": "Pins & Clips",
+      Adhesive: "Adhesives",
+    },
+    density: "dense",
+  },
+  "Computer Peripherals": {
+    labels: { "Computer Accessories": "Accessories", Printer: "Printers" },
+    density: "sparse",
+  },
+  "Officeneed Exclusive": { density: "sparse", productThumbnails: true },
+};
+const stripRowClass: Record<StripConfig["density"], string> = {
+  dense: "gap-4 lg:justify-between lg:gap-3",
+  sparse: "gap-4 lg:justify-start lg:gap-7",
 };
 
 const subcategoryImages: Record<string, string> = {
@@ -225,6 +282,8 @@ function ProductsPage() {
   // bounce through the bare category.
   const isTopLevelCategory = !!taxonomyMatch && !taxonomyMatch.parentTitle && !!mainCategoryTitle;
   const firstSubcategory = useMemo((): { status: "none" | "pending" } | { status: "redirect"; handle: string } => {
+    // Corporate Gifting's own page is its "All" tab, so it stays put.
+    // The category's own page is its strip's "All" tab, so it stays put.
     if (!isTopLevelCategory || !mainCategoryTitle) return { status: "none" };
     if (collectionsLoading || catalogueStatus === "loading" || catalogueStatus === "idle") return { status: "pending" };
     if (catalogueStatus !== "success") return { status: "none" };
@@ -388,6 +447,7 @@ function ProductsPage() {
       activeSubcategoryRef.current?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
     }
   }, [activeSubcategoryHandle]);
+  const stripConfig = mainCategoryTitle ? stripConfigs[mainCategoryTitle] : undefined;
 
   // Which filter sections are expanded. Kept here (not inside FilterList) so
   // ticking a checkbox -- which re-renders the page -- never collapses them.
@@ -459,58 +519,110 @@ function ProductsPage() {
 
   // Subcategory tiles of the resolved main category (shared by the category
   // page's own row and the second row on Business Products).
-  const subcategoryItems = mainCategoryTitle
-    ? Object.values(TAXONOMY[mainCategoryTitle].subcategories).map((sub: any) => {
-      if (!sub.handle) return null;
-      if (!isLiveCollection(collections, sub.handle, collectionsLoading)) return null;
-      const isActive = sub.handle === activeSubcategoryHandle;
-      const liveTitle = resolveLiveTitle(collections, sub);
-      return (
-        <li
-          key={sub.handle}
-          ref={isActive ? activeSubcategoryRef : undefined}
-          className="snap-center shrink-0"
+  // Every tile is the same 56px #F6F6F6 box, so busy multi-item photos and
+  // bold single-item photos carry equal weight; labels stay on one line.
+  const renderSubcategoryTile = ({
+    key,
+    handle,
+    label,
+    isActive,
+    icon,
+  }: {
+    key: string;
+    handle: string;
+    label: string;
+    isActive: boolean;
+    icon: ReactNode;
+  }) => (
+    <li
+      key={key}
+      ref={isActive ? activeSubcategoryRef : undefined}
+      className="snap-center flex-[0_0_auto] min-w-[72px]"
+    >
+      <button
+        type="button"
+        onClick={() => setCollection(handle)}
+        aria-current={isActive ? "page" : undefined}
+        className="group flex w-full flex-col items-center gap-2 focus:outline-none"
+      >
+        <div
+          className={cn(
+            "size-14 shrink-0 flex items-center justify-center rounded-[12px] bg-[#F6F6F6] p-2 border-[1.5px] transition-transform duration-300 group-hover:-translate-y-1",
+            isActive ? "border-[#111111]" : "border-transparent",
+          )}
         >
-          <button
-            type="button"
-            onClick={() => setCollection(sub.handle)}
-            aria-current={isActive ? "page" : undefined}
-            className="group flex flex-col items-center gap-2 w-20 sm:w-24 focus:outline-none"
-          >
-            <div
-              className={cn(
-                "size-14 sm:size-16 flex items-center justify-center rounded-xl transition-transform duration-300 group-hover:-translate-y-1",
-                isActive && "ring-2 ring-primary ring-offset-2 ring-offset-background",
-              )}
-            >
-              {collectionsLoading ? (
-                <div className="w-full h-full rounded-xl bg-muted animate-pulse" aria-hidden />
-              ) : getCollectionImage(sub.handle || "") ? (
-                <img src={getCollectionImage(sub.handle || "")!} alt={liveTitle} onError={hideBrokenImage} className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal" />
-              ) : (
-                <div className="w-full h-full rounded-xl bg-muted/50" aria-hidden />
-              )}
-            </div>
-            <span
-              className={cn(
-                "text-[11px] sm:text-xs text-center leading-tight",
-                isActive ? "font-semibold text-foreground" : "font-medium text-foreground/80 group-hover:text-foreground",
-              )}
-            >
-              {collectionsLoading ? (
-                <span className="inline-block h-[1em] w-12 animate-pulse rounded bg-muted align-middle" aria-hidden />
-              ) : (
-                liveTitle
-              )}
-            </span>
-            <span
+          {icon}
+        </div>
+        <span
+          className={cn(
+            "whitespace-nowrap text-center text-[13px] leading-tight",
+            isActive ? "font-semibold text-[#111111]" : "font-medium text-foreground/80 group-hover:text-foreground",
+          )}
+        >
+          {collectionsLoading ? (
+            <span className="inline-block h-[1em] w-12 animate-pulse rounded bg-muted align-middle" aria-hidden />
+          ) : (
+            label
+          )}
+        </span>
+        <span
+          aria-hidden
+          className={cn("h-0.5 w-6 rounded-full transition-colors", isActive ? "bg-primary" : "bg-transparent")}
+        />
+      </button>
+    </li>
+  );
+
+  // First photo of the first product in a collection (Officeneed Exclusive's
+  // tiles show real products rather than its store-logo collection images).
+  const firstProductImage = (handle: string): string | null =>
+    catalogue.find((p) => p.collectionHandles?.includes(handle) && p.images?.[0])?.images[0] ?? null;
+
+  const subcategoryItems = mainCategoryTitle && stripConfig
+    ? (() => {
+      const subs = TAXONOMY[mainCategoryTitle].subcategories as Record<string, { title: string; id: string | null; handle: string | null }>;
+      const order = stripConfig.order ?? [];
+      const keys = [...order.filter((k) => k in subs), ...Object.keys(subs).filter((k) => !order.includes(k))];
+      const tiles = keys.map((key) => {
+        const sub = subs[key];
+        if (!sub?.handle) return null;
+        if (!isLiveCollection(collections, sub.handle, collectionsLoading)) return null;
+        const label = stripConfig.labels?.[key] || resolveLiveTitle(collections, sub);
+        const image = stripConfig.productThumbnails
+          ? firstProductImage(sub.handle) ?? getCollectionImage(sub.handle)
+          : getCollectionImage(sub.handle);
+        return renderSubcategoryTile({
+          key: sub.handle,
+          handle: sub.handle,
+          label,
+          isActive: sub.handle === activeSubcategoryHandle,
+          icon: collectionsLoading ? (
+            <div className="w-full h-full rounded-lg bg-muted animate-pulse" aria-hidden />
+          ) : image ? (
+            <img src={image} alt={label} onError={hideBrokenImage} className="w-full h-full object-contain mix-blend-multiply dark:mix-blend-normal" />
+          ) : null,
+        });
+      });
+      const parentHandle = TAXONOMY[mainCategoryTitle].handle;
+      if (!parentHandle) return tiles;
+      const allActive = collection === parentHandle;
+      return [
+        renderSubcategoryTile({
+          key: "all",
+          handle: parentHandle,
+          label: "All",
+          isActive: allActive,
+          icon: (
+            <LayoutGrid
+              className={cn("size-[22px]", allActive ? "text-[#111111]" : "text-[#333333]")}
+              strokeWidth={1.75}
               aria-hidden
-              className={cn("h-0.5 w-6 rounded-full transition-colors", isActive ? "bg-primary" : "bg-transparent")}
             />
-          </button>
-        </li>
-      );
-    })
+          ),
+        }),
+        ...tiles,
+      ];
+    })()
     : null;
 
   return (
@@ -593,7 +705,14 @@ function ProductsPage() {
                 actually needs to scroll, which desktop's max-w-[1600px]
                 layout never does for a normal-length subcategory list.
               */}
-              <ul className="flex items-start justify-start gap-6 sm:gap-10 overflow-x-auto pt-4 pb-4 px-5 -mx-5 sm:px-8 sm:-mx-8 lg:px-12 lg:-mx-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x">
+              <ul
+                className={cn(
+                  "flex items-start justify-start overflow-x-auto pt-4 pb-4 px-5 -mx-5 sm:px-8 sm:-mx-8 lg:px-12 lg:-mx-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-overflow-scrolling:touch] snap-x",
+                  // Subcategory strip: 16px-gap scroll row below 1024px; from
+                  // 1024px dense strips spread edge to edge, sparse ones left-align.
+                  stripConfig && !isAllProducts && !segmentInfo ? stripRowClass[stripConfig.density] : "gap-6 sm:gap-10",
+                )}
+              >
                 {isAllProducts || segmentInfo ? (
                   (segmentInfo ? segmentInfo.categories : MAIN_CATEGORIES).map((c) => {
                     const node = TAXONOMY[c as MainCategory];
@@ -673,17 +792,20 @@ function ProductsPage() {
                     last real item (e.g. "Printer") always has genuine
                     breathing room past its right edge. Zero height (no
                     inner content), so the row's own height is unaffected. */}
-                <li aria-hidden className="w-px shrink-0 sm:w-2" />
+                <li aria-hidden className={cn("w-px shrink-0 sm:w-2", stripConfig?.density === "dense" && !isAllProducts && !segmentInfo && "lg:hidden")} />
               </ul>
               {/* Business Products with a category picked: that category's
                   subcategories as a second row, same tiles and active style. */}
               {segmentInfo && subcategoryItems ? (
                 <ul
                   aria-label="Subcategories"
-                  className="mt-2 flex items-start justify-start gap-6 sm:gap-10 overflow-x-auto border-t border-border pt-5 pb-2 px-5 -mx-5 sm:px-8 sm:-mx-8 lg:px-12 lg:-mx-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden snap-x"
+                  className={cn(
+                    "mt-2 flex items-start justify-start overflow-x-auto border-t border-border pt-5 pb-2 px-5 -mx-5 sm:px-8 sm:-mx-8 lg:px-12 lg:-mx-12 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [-webkit-overflow-scrolling:touch] snap-x",
+                    stripConfig ? stripRowClass[stripConfig.density] : "gap-6 sm:gap-10",
+                  )}
                 >
                   {subcategoryItems}
-                  <li aria-hidden className="w-px shrink-0 sm:w-2" />
+                  <li aria-hidden className={cn("w-px shrink-0 sm:w-2", stripConfig?.density === "dense" && "lg:hidden")} />
                 </ul>
               ) : null}
             </nav>
