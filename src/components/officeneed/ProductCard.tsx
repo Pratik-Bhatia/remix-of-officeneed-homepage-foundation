@@ -426,7 +426,6 @@ function ProductCardImpl({
               >
                 <RatingStar className="size-3 self-center sm:size-3.5" />
                 <span aria-hidden="true" className="font-medium text-foreground">{formatAverage(STORE_FEEDBACK.average)}</span>
-                <span aria-hidden="true">· Officeneed rating</span>
               </span>
             ) : null}
           </p>
