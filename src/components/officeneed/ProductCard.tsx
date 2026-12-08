@@ -18,7 +18,8 @@ import { DiscountBadge } from "@/components/officeneed/DiscountBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUnavailable } from "@/components/officeneed/skeletons";
 import { RatingStar } from "@/components/officeneed/RatingStar";
-import { useProductRating } from "@/hooks/useProductRating";
+import { useProductRatingState } from "@/hooks/useProductRating";
+import { STORE_FEEDBACK } from "@/config/customer-feedback";
 import { formatAverage } from "@/lib/review-ratings";
 
 // Grid cards never render wider than a few hundred px -- 600 comfortably
@@ -132,8 +133,15 @@ function ProductCardImpl({
   // Display-only (trailing SKU code removed); product.name stays the Shopify title.
   const displayTitle = productDisplayTitle(product);
   // Approved-review summary from the one shared, cached request (never per card).
-  // Products without a positive average render no rating badge at all.
-  const rating = useProductRating(product.slug);
+  // Products without their own reviews use Officeneed's overall store rating,
+  // but only after the review request finishes so the badge never flashes.
+  const { summary: rating, loaded: ratingsLoaded } = useProductRatingState(product.slug);
+  const displayRating =
+    rating && rating.average > 0
+      ? rating.average
+      : ratingsLoaded && STORE_FEEDBACK.average > 0
+        ? STORE_FEEDBACK.average
+        : undefined;
 
   // Officeneed Exclusive's source photos have inconsistent product-to-frame
   // fill ratios (see image-content-scale.ts) -- normalize perceived size
@@ -331,17 +339,17 @@ function ProductCardImpl({
           {/* Top-left stack: rating first, then the existing product and
               discount badges. The heart owns top-right; max-w leaves clear
               space between them even on the narrowest two-column grids. */}
-          {(rating && rating.average > 0) || product.badge || (!pricePending && discount) ? (
+          {displayRating !== undefined || product.badge || (!pricePending && discount) ? (
             <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-3.5rem)] flex-col items-start gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
-              {rating && rating.average > 0 ? (
+              {displayRating !== undefined ? (
                 <span
                   role="img"
-                  aria-label={`Rated ${formatAverage(rating.average)} out of 5`}
+                  aria-label={`Rated ${formatAverage(displayRating)} out of 5`}
                   data-product-rating
                   className="pointer-events-none inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-2 py-0.5 text-[0.65rem] font-medium leading-none tabular-nums text-foreground shadow-sm backdrop-blur-sm sm:px-2.5 sm:py-1 sm:text-xs"
                 >
                   <RatingStar className="size-3 sm:size-3.5" />
-                  <span aria-hidden="true">{formatAverage(rating.average)}</span>
+                  <span aria-hidden="true">{formatAverage(displayRating)}</span>
                 </span>
               ) : null}
               {product.badge ? (
