@@ -65,11 +65,6 @@ function AdminQuotesPage() {
     }
   };
 
-  const getPreviewUrl = (path: string) => {
-    const supabaseUrl = import.meta.env['VITE_SUPABASE_URL'] as string | undefined;
-    return `${supabaseUrl}/storage/v1/object/public/corporate-quote-assets/${path}`;
-  };
-
   return (
     <div className="container mx-auto py-10 px-4">
       <h1 className="text-3xl font-bold mb-8">Corporate Quote Requests</h1>
@@ -172,7 +167,7 @@ function AdminQuotesPage() {
                 <h3 className="font-semibold text-lg border-b pb-2 mb-4">Customization Preview</h3>
                 {selectedQuote.preview_image_path ? (
                   <div className="rounded-xl border overflow-hidden bg-muted/20">
-                    <img src={getPreviewUrl(selectedQuote.preview_image_path)} alt="Preview" className="w-full h-auto object-contain" />
+                    <img src={selectedQuote.preview_image_url ?? undefined} alt="Preview" className="w-full h-auto object-contain" />
                   </div>
                 ) : (
                   <div className="p-8 text-center text-muted-foreground bg-muted/20 rounded-xl border">No preview generated.</div>
@@ -182,7 +177,7 @@ function AdminQuotesPage() {
                   <div className="mt-6 flex items-center justify-between p-4 border rounded-xl bg-muted/10">
                     <div className="flex items-center gap-3">
                       <div className="w-12 h-12 bg-white rounded border flex items-center justify-center overflow-hidden p-1">
-                         <img src={getPreviewUrl(selectedQuote.logo_storage_path)} alt="Logo" className="w-full h-full object-contain" />
+                         <img src={selectedQuote.logo_url ?? undefined} alt="Logo" className="w-full h-full object-contain" />
                       </div>
                       <div>
                         <p className="text-sm font-medium">Uploaded Logo</p>
@@ -190,7 +185,7 @@ function AdminQuotesPage() {
                       </div>
                     </div>
                     <Button variant="outline" size="sm" asChild>
-                      <a href={getPreviewUrl(selectedQuote.logo_storage_path)} target="_blank" rel="noreferrer">Download Logo</a>
+                      <a href={selectedQuote.logo_url ?? undefined} target="_blank" rel="noreferrer">Download Logo</a>
                     </Button>
                   </div>
                 )}

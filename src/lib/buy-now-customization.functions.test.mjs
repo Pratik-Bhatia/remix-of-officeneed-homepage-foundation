@@ -27,8 +27,8 @@ function makeFakeClient({ uploadShouldFail = false } = {}) {
             uploadedPaths.push(path);
             return { error: null };
           },
-          getPublicUrl(path) {
-            return { data: { publicUrl: `https://assets.example.com/${path}` } };
+          async createSignedUrl(path) {
+            return { data: { signedUrl: `https://assets.example.com/${path}` }, error: null };
           },
         };
       },

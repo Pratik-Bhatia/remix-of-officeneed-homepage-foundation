@@ -1,3 +1,4 @@
+import { signQuoteAsset } from "./quote-assets.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getUploadClient } from "./attachments.server";
@@ -191,8 +192,8 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
               console.error(`Component preview upload failed (${comp.component}):`, error);
               continue;
             }
-            const { data: publicUrlData } = client.storage.from("corporate-quote-assets").getPublicUrl(path);
-            componentPreviewUrls.set(comp.component, publicUrlData.publicUrl);
+            const signed = await signQuoteAsset(client, path);
+            if (signed) componentPreviewUrls.set(comp.component, signed);
           } catch (err) {
             console.error(`Component preview upload exception (${comp.component}):`, err);
           }
@@ -271,14 +272,12 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
       // 4. Generate public URLs for emails
       let previewUrl = "";
       if (previewPath) {
-        const { data: publicUrlData } = client.storage.from("corporate-quote-assets").getPublicUrl(previewPath);
-        previewUrl = publicUrlData.publicUrl;
+        previewUrl = (await signQuoteAsset(client, previewPath)) ?? "";
       }
       
       let logoUrl = "";
       if (logoPath) {
-        const { data: publicLogoData } = client.storage.from("corporate-quote-assets").getPublicUrl(logoPath);
-        logoUrl = publicLogoData.publicUrl;
+        logoUrl = (await signQuoteAsset(client, logoPath)) ?? "";
       }
 
       // 5. Generate the quote PDF -- keeps every existing field (customer,

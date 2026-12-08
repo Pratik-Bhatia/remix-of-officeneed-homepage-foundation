@@ -1,3 +1,4 @@
+import { signQuoteAsset } from "./quote-assets.server";
 // Persists a Buy Now purchase's full customization (logo, placement,
 // dimensions, printing method, gift-set breakdown) to Supabase BEFORE
 // checkout, and returns a compact reference (the record's own id) for
@@ -102,7 +103,7 @@ export async function saveBuyNowCustomizationRecord(
           const path = `buy-now/${timestamp}-${random}-logo-${safeName}`;
           const { error } = await client.storage.from("corporate-quote-assets").upload(path, buffer, { contentType: logoType.mimeType });
           if (!error) {
-            logoUrl = client.storage.from("corporate-quote-assets").getPublicUrl(path).data.publicUrl;
+            logoUrl = (await signQuoteAsset(client, path));
           } else {
             console.error("[BuyNowCustomization] logo upload failed:", error);
           }
@@ -119,7 +120,7 @@ export async function saveBuyNowCustomizationRecord(
           ? await client.storage.from("corporate-quote-assets").upload(path, buffer, { contentType: previewType.mimeType })
           : { error: new Error("Preview image missing, too large or not a valid image") };
         if (!error) {
-          previewUrl = client.storage.from("corporate-quote-assets").getPublicUrl(path).data.publicUrl;
+          previewUrl = (await signQuoteAsset(client, path));
         } else {
           console.error("[BuyNowCustomization] preview upload failed:", error);
         }
@@ -146,7 +147,7 @@ export async function saveBuyNowCustomizationRecord(
               const path = `buy-now/${timestamp}-${random}-component-${i}-${safeComponentName}.png`;
               const { error } = await client.storage.from("corporate-quote-assets").upload(path, buffer, { contentType: componentType.mimeType });
               if (!error) {
-                componentPreviewUrl = client.storage.from("corporate-quote-assets").getPublicUrl(path).data.publicUrl;
+                componentPreviewUrl = (await signQuoteAsset(client, path));
               }
             } catch (err) {
               console.error(`[BuyNowCustomization] component preview upload failed (${comp.component}):`, err);

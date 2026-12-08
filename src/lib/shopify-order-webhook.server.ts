@@ -175,10 +175,24 @@ async function markCustomizationRecordFulfilled(
 async function fetchAsDataUrl(url: string | undefined): Promise<string | undefined> {
   if (!url) return undefined;
   try {
-    const res = await fetch(url);
-    if (!res.ok) return undefined;
-    const contentType = res.headers.get("content-type") || "image/png";
-    const buffer = await res.arrayBuffer();
+    // Private bucket: read our own artwork directly, so expired links still work.
+    const { quoteAssetPathFromUrl, QUOTE_ASSET_BUCKET } = await import("./quote-assets.server");
+    const assetPath = quoteAssetPathFromUrl(url);
+    let contentType: string;
+    let buffer: ArrayBuffer;
+    if (assetPath) {
+      const storageClient = getUploadClient();
+      if (!storageClient) return undefined;
+      const { data: blob, error } = await storageClient.storage.from(QUOTE_ASSET_BUCKET).download(assetPath);
+      if (error || !blob) return undefined;
+      contentType = blob.type || "image/png";
+      buffer = await blob.arrayBuffer();
+    } else {
+      const res = await fetch(url);
+      if (!res.ok) return undefined;
+      contentType = res.headers.get("content-type") || "image/png";
+      buffer = await res.arrayBuffer();
+    }
     let binary = "";
     for (const b of new Uint8Array(buffer)) binary += String.fromCharCode(b);
     return `data:${contentType};base64,${btoa(binary)}`;

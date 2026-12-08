@@ -21,7 +21,16 @@ export const listCorporateQuotes = createServerFn({ method: "POST" })
       .select("*")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
-    return (data ?? []) as any[];
+    const { getUploadClient } = await import("./attachments.server");
+    const { signQuoteAsset } = await import("./quote-assets.server");
+    const admin = getUploadClient();
+    if (!admin) return (data ?? []) as any[];
+    // Artwork bucket is private: hand admins short-lived links only.
+    return Promise.all(((data ?? []) as any[]).map(async (q) => ({
+      ...q,
+      preview_image_url: q.preview_image_path ? await signQuoteAsset(admin, q.preview_image_path, 60 * 60) : null,
+      logo_url: q.logo_storage_path ? await signQuoteAsset(admin, q.logo_storage_path, 60 * 60) : null,
+    })));
   });
 
 export const updateCorporateQuoteStatus = createServerFn({ method: "POST" })
