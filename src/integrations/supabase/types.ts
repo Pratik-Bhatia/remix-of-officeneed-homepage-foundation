@@ -29,6 +29,7 @@ export type Database = {
           shopify_company_location_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           approved_at?: string | null
           approved_by?: string | null
@@ -81,6 +82,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address_line1?: string | null
           address_line2?: string | null
@@ -157,6 +159,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           customization_data?: Json | null
@@ -235,6 +238,7 @@ export type Database = {
           updated_at: string
           work_email: string
         }
+        ComputedFields: never
         Insert: {
           additional_requirements?: string | null
           company_name: string
@@ -304,6 +308,7 @@ export type Database = {
           shopify_customer_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -338,6 +343,7 @@ export type Database = {
           state: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           address1?: string | null
           address2?: string | null
@@ -378,6 +384,7 @@ export type Database = {
           shopify_customer_id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           cart_id: string
           created_at?: string
@@ -401,6 +408,7 @@ export type Database = {
           product_handle: string
           shopify_customer_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -431,6 +439,7 @@ export type Database = {
           updated_at: string
           uv_logo_url: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           credits_charged?: string | null
@@ -470,6 +479,7 @@ export type Database = {
           identity_key: string
           slot_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at: string
@@ -492,6 +502,7 @@ export type Database = {
           scope_key: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           count?: number
           day: string
@@ -523,6 +534,7 @@ export type Database = {
           response_width: string | null
           was_outbound_call: boolean
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           credits_charged?: string | null
@@ -563,6 +575,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error_message?: string | null
@@ -600,6 +613,7 @@ export type Database = {
           quantity: number | null
           status: string
         }
+        ComputedFields: never
         Insert: {
           category: string
           company?: string | null
@@ -645,6 +659,7 @@ export type Database = {
           storage_path: string
           upload_status: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           enquiry_id: string
@@ -687,6 +702,7 @@ export type Database = {
           thumb_path: string
           width: number | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           full_path: string
@@ -739,6 +755,7 @@ export type Database = {
           status: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           author_email: string
           author_name: string
@@ -772,6 +789,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -800,6 +818,7 @@ export type Database = {
           status: string | null
           title: string | null
         }
+        ComputedFields: never
         Insert: {
           author_name?: string | null
           body?: string | null
