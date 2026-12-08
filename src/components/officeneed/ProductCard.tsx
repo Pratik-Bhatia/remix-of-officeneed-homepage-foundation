@@ -18,8 +18,7 @@ import { DiscountBadge } from "@/components/officeneed/DiscountBadge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ImageUnavailable } from "@/components/officeneed/skeletons";
 import { RatingStar } from "@/components/officeneed/RatingStar";
-import { useProductRatingState } from "@/hooks/useProductRating";
-import { STORE_FEEDBACK } from "@/config/customer-feedback";
+import { useProductRating } from "@/hooks/useProductRating";
 import { formatAverage } from "@/lib/review-ratings";
 
 // Grid cards never render wider than a few hundred px -- 600 comfortably
@@ -133,7 +132,8 @@ function ProductCardImpl({
   // Display-only (trailing SKU code removed); product.name stays the Shopify title.
   const displayTitle = productDisplayTitle(product);
   // Approved-review summary from the one shared, cached request (never per card).
-  const { summary: rating, loaded: ratingsLoaded } = useProductRatingState(product.slug);
+  // Products without a positive average render no rating badge at all.
+  const rating = useProductRating(product.slug);
 
   // Officeneed Exclusive's source photos have inconsistent product-to-frame
   // fill ratios (see image-content-scale.ts) -- normalize perceived size
@@ -328,11 +328,22 @@ function ProductCardImpl({
               imageFailed && !showingHoverImage && "invisible",
             )}
           />
-          {/* Top-left stack: the existing product badge (if any) with the
-              dynamic discount badge beneath it, so they never overlap each
-              other. The heart owns top-right. max-w leaves room for it. */}
-          {product.badge || (!pricePending && discount) ? (
+          {/* Top-left stack: rating first, then the existing product and
+              discount badges. The heart owns top-right; max-w leaves clear
+              space between them even on the narrowest two-column grids. */}
+          {(rating && rating.average > 0) || product.badge || (!pricePending && discount) ? (
             <div className="absolute left-2 top-2 z-10 flex max-w-[calc(100%-3.5rem)] flex-col items-start gap-1 sm:left-3 sm:top-3 sm:gap-1.5">
+              {rating && rating.average > 0 ? (
+                <span
+                  role="img"
+                  aria-label={`Rated ${formatAverage(rating.average)} out of 5`}
+                  data-product-rating
+                  className="pointer-events-none inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-border/80 bg-background/90 px-2 py-0.5 text-[0.65rem] font-medium leading-none tabular-nums text-foreground shadow-sm backdrop-blur-sm sm:px-2.5 sm:py-1 sm:text-xs"
+                >
+                  <RatingStar className="size-3 sm:size-3.5" />
+                  <span aria-hidden="true">{formatAverage(rating.average)}</span>
+                </span>
+              ) : null}
               {product.badge ? (
                 <span className="rounded-full bg-primary px-2.5 py-1 text-[0.62rem] font-semibold uppercase tracking-[0.12em] text-primary-foreground">
                   {product.badge}
@@ -354,11 +365,9 @@ function ProductCardImpl({
           )}
         </div>
 
-        {/* Compact info block, centered: vendor (optional), then title,
-            then price stacked BELOW it (never beside it) -- price given
-            more size/weight than the title so it reads as the stronger
-            element, while staying in the same font family/color system. */}
-        <div className="@container mt-2.5 flex flex-1 flex-col items-center gap-1 px-1 pb-1 text-center">
+        {/* Compact info block: the optional eyebrow, title and price only.
+            Ratings live on the image so this area stays clean at every width. */}
+        <div className="mt-2.5 flex flex-1 flex-col items-center gap-1 px-1 pb-1 text-center">
           {showEyebrow && (
             <p className="text-eyebrow text-muted-foreground">
               {product.vendor || eyebrowLabel(collections, product.subcategories[0] ?? product.category)}
@@ -371,16 +380,8 @@ function ProductCardImpl({
           </h3>
           {/* Selling price and (when discounted) the crossed-out original
               share one baseline-aligned row; wraps only if the pair truly
-              can't fit the card width. It sits directly under the title (no
-              bottom pinning), so a one-line title never leaves a gap above
-              the price -- in rows mixing one- and two-line titles the prices
-              sit at slightly different heights, by choice. */}
-          {/* Narrow cards (under 17rem, where an inline rating would wrap on
-              some cards and not others) always put the rating on its own
-              line for a consistent look; wider cards keep it inline beside
-              the price. */}
-          <p className="flex max-w-full flex-col items-center gap-y-0.5 @[17rem]:flex-row @[17rem]:flex-wrap @[17rem]:items-baseline @[17rem]:justify-center @[17rem]:gap-x-2">
-            <span className="inline-flex items-baseline gap-x-1.5 sm:gap-x-2">
+              can't fit the card width. */}
+          <p className="flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 sm:gap-x-2">
             <span className="text-base font-normal tabular-nums text-foreground sm:text-lg">
               {pricePending ? (
                 <span className="inline-block h-[1em] w-16 animate-pulse rounded bg-muted align-middle" aria-hidden />
@@ -396,36 +397,6 @@ function ProductCardImpl({
             {!pricePending && discount ? (
               <span className="text-xs tabular-nums text-muted-foreground line-through sm:text-sm">
                 {formatDisplayPrice(discount.compareAtAmount, product.currencyCode ?? "INR")}
-              </span>
-            ) : null}
-            </span>
-            {/* Compact rating, secondary to the price: the product's approved
-                reviews, else Officeneed's overall rating (nothing while
-                loading or on failure). One unbreakable unit -- if a narrow
-                card can't fit it, the row's existing wrap moves it whole. */}
-            {rating ? (
-              <span
-                role="img"
-                className="ml-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] tabular-nums text-foreground/70 sm:text-sm"
-                aria-label={`Rated ${formatAverage(rating.average)} out of 5 from ${rating.count} ${rating.count === 1 ? "review" : "reviews"}`}
-              >
-                <RatingStar className="size-3 self-center sm:size-3.5" />
-                <span aria-hidden="true" className="font-medium text-foreground">{formatAverage(rating.average)}</span>
-                <span aria-hidden="true">({rating.count})</span>
-              </span>
-            ) : ratingsLoaded ? (
-              // No reviews of its own: Officeneed's overall customer rating
-              // (config/customer-feedback.ts), labelled as the store's --
-              // only once reviews have loaded, so it never flashes before a
-              // product's own rating.
-              <span
-                role="img"
-                className="ml-0.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[13px] tabular-nums text-foreground/70 sm:text-sm"
-                aria-label={`Officeneed customer rating: ${formatAverage(STORE_FEEDBACK.average)} out of 5 from ${STORE_FEEDBACK.customers} customers`}
-                data-store-rating
-              >
-                <RatingStar className="size-3 self-center sm:size-3.5" />
-                <span aria-hidden="true" className="font-medium text-foreground">{formatAverage(STORE_FEEDBACK.average)}</span>
               </span>
             ) : null}
           </p>
