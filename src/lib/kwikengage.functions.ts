@@ -90,11 +90,10 @@ export const sendProductBrowseAbandon = createServerFn({ method: "POST" })
     const apiKey = process.env["KWIKENGAGE_API_KEY"];
     if (!apiKey) return { ok: false, sent: false, reason: "not_configured" };
 
-    // Signed-in customer's number wins; otherwise use the number the visitor
-    // already shared through the chat / enquiry flow.
-    const phone =
-      (data.customerToken ? await resolveCustomerPhone(data.customerToken) : null) ??
-      normalizePhone(data.phone);
+        const phone =
+      // Only a phone resolved from the signed-in customer's own account is
+      // used; a caller-supplied number is never trusted as the recipient.
+      data.customerToken ? await resolveCustomerPhone(data.customerToken) : null;
 
     if (!phone) return { ok: true, sent: false, reason: "no_phone" };
 

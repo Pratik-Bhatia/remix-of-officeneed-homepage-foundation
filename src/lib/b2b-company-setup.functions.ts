@@ -554,22 +554,9 @@ export async function findOrCreateShopifyCompany(input: {
         if (data.address) {
           await assignCompanyLocationAddress(companyLocationId, data.address, data.contactName, data.phone, "COMPANY_LOCATION_CREATE_FAILED");
         }
-      } else if (data.address && !existingLocation?.billingAddress?.address1) {
-        // Self-heal case B: the location exists but has no address --
-        // exactly the state left behind by companyCreate succeeding and a
-        // later companyLocationAssignAddress call failing (confirmed this
-        // is possible: nothing currently retries that step). Only ever
-        // reached for a company whose externalId matched this submitted
-        // GST -- externalId is a field ONLY this flow's companyCreate
-        // ever populates (confirmed live: the merchant's own manually
-        // configured OfficeNeed Test Company has externalId: null, so it
-        // can never be matched or reached here), so a company found this
-        // way is reliably one this automated flow itself created. A
-        // location that already HAS any address is never touched by this
-        // branch -- that's the actual "don't overwrite an established
-        // business address" guard: an established location, by
-        // definition, already has one.
-        await assignCompanyLocationAddress(companyLocationId, data.address, data.contactName, data.phone, "COMPANY_LOCATION_CREATE_FAILED");
+        // Security: an existing, GST-matched location is never given an
+        // address by a later registrant -- GST alone does not prove they
+        // control that business.
       }
     } else {
       console.log(`[B2B setup] branch=create gst=${data.gstNumber}`);

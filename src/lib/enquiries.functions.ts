@@ -140,22 +140,9 @@ export const submitEnquiry = createServerFn({ method: "POST" })
     if (data.enquiryId) {
       // It's a retry of a partial failure, we skip inserting to avoid duplicates.
       dbEnquiryId = data.enquiryId.replace("ON-AI-", "");
-      if (data.enquiryRowId) {
-        // Exact lookup by the real row id -- never a prefix/guess. Also
-        // lets the status-persisting update below (keyed on enquiryRowId)
-        // work correctly on a retry too, not just on a fresh insert.
-        enquiryRowId = data.enquiryRowId;
-        try {
-          const { data: existing } = await supabase
-            .from("product_enquiries")
-            .select("customer_email_sent, internal_email_sent")
-            .eq("id", data.enquiryRowId)
-            .maybeSingle();
-          ({ skipCustomerEmail, skipInternalEmail } = resolveEmailResendPlan(existing));
-        } catch (lookupErr) {
-          console.error("[OfficeNeed] retry email-sent lookup failed, proceeding to resend both", lookupErr);
-        }
-      }
+      // Security: a client-supplied row id is never trusted as an update
+      // target (it would let anyone rewrite another enquiry's email status).
+      // Retries therefore resend both emails and do not persist status.
       // If enquiryRowId wasn't supplied (an older/legacy retry call that
       // only has the truncated display id), there is no reliable way to
       // look up the exact row -- both skip flags stay false, i.e. resend

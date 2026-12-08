@@ -40,7 +40,7 @@ export const listPendingReviews = createServerFn({ method: "POST" })
       if (images?.length) {
         const { data: signed } = await supabaseAdmin.storage
           .from("review-images")
-          .createSignedUrls(images.flatMap((i) => [i.thumb_path, i.full_path]), 60 * 60);
+          .createSignedUrls(images.flatMap((i) => [i.thumb_path, i.full_path]), 5 * 60);
         const url = new Map((signed ?? []).filter((s) => s.signedUrl).map((s) => [s.path, s.signedUrl]));
         for (const r of reviews) {
           r.photos = images

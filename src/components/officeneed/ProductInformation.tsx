@@ -1,6 +1,7 @@
 import { Plus, Minus } from "lucide-react";
 import type { Product } from "@/lib/products";
 import { resolveFragranceInformation } from "@/lib/fragrance-information";
+import { safeHtml } from "@/lib/safe-html";
 
 export function ProductInformation({
   product: sourceProduct,
@@ -33,9 +34,9 @@ export function ProductInformation({
         // touching the actual HTML content or any other element.
         <div
           className="prose prose-sm max-w-none text-muted-foreground [&_strong]:font-normal [&_b]:font-normal"
-          dangerouslySetInnerHTML={{ __html: isFragrance
+          dangerouslySetInnerHTML={{ __html: safeHtml(isFragrance
             ? product.descriptionHtml || "<p>Description is not available for this fragrance.</p>"
-            : product.descriptionHtml || `<p>${product.description}</p>` }}
+            : product.descriptionHtml || `<p>${product.description}</p>`) }}
         />
       ),
     });
@@ -97,7 +98,7 @@ export function ProductInformation({
       content: (
         <ul className="list-disc pl-5 space-y-2 text-[13px] text-muted-foreground leading-relaxed">
           {product.features.map(feature => (
-            <li key={feature} dangerouslySetInnerHTML={{ __html: feature }} />
+            <li key={feature} dangerouslySetInnerHTML={{ __html: safeHtml(feature) }} />
           ))}
         </ul>
       ),
@@ -134,7 +135,7 @@ export function ProductInformation({
       content: (
         <ul className="list-disc pl-5 space-y-2 text-[13px] text-muted-foreground leading-relaxed">
           {product.whatsIncluded.map(item => (
-            <li key={item} dangerouslySetInnerHTML={{ __html: item }} />
+            <li key={item} dangerouslySetInnerHTML={{ __html: safeHtml(item) }} />
           ))}
         </ul>
       ),
@@ -149,7 +150,7 @@ export function ProductInformation({
         content: (
           <div 
             className="prose prose-sm max-w-none text-muted-foreground text-[13px] leading-relaxed" 
-            dangerouslySetInnerHTML={{ __html: section.contentHtml }} 
+            dangerouslySetInnerHTML={{ __html: safeHtml(section.contentHtml) }} 
           />
         ),
       });
