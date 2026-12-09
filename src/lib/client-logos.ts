@@ -9,7 +9,12 @@
  * filename suggests it was AI-generated) and "banner more senors more
  * solution.png" (Banner Engineering).
  */
-const logoModules = import.meta.glob("@/assets/client-logos/*.{png,jpg,jpeg,svg}", { eager: true }) as Record<
+// Served from client-logos-web/: the same files resized to at most 600px wide
+// (proportional) and re-encoded as WebP where that was smaller -- 1.29 MB ->
+// 0.34 MB for 28 logos shown at most ~140px (strip) / ~240px (/clients) wide.
+// The originals stay in client-logos/. `size` and `crop` below describe the
+// originals; only their proportions are used, and resizing keeps those.
+const logoModules = import.meta.glob("@/assets/client-logos-web/*.{png,jpg,jpeg,svg,webp}", { eager: true }) as Record<
   string,
   { default: string }
 >;

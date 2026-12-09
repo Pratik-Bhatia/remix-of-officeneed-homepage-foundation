@@ -13,6 +13,7 @@ import { CartLineItem } from "@/components/officeneed/CartLineItem";
 import { CartProfileLinks } from "@/components/officeneed/CartProfileLinks";
 import { DiscountCodeInput } from "@/components/officeneed/DiscountCodeInput";
 import { PrepaidCheckoutAssurance } from "@/components/officeneed/PrepaidCheckoutAssurance";
+import { CheckoutRedirectOverlay, useCheckoutRedirect } from "@/components/officeneed/CheckoutRedirect";
 import { CartCouponOffer } from "@/components/officeneed/CartCouponOffer";
 
 export function CartDrawer({
@@ -37,6 +38,8 @@ export function CartDrawer({
   const isLoading = useCartStore((s) => s.isLoading);
   const isSyncing = useCartStore((s) => s.isSyncing);
   const [preparing, setPreparing] = useState(false);
+  // Same-tab hand-off with the "Preparing your secure checkout" screen, as Buy Now.
+  const checkoutRedirect = useCheckoutRedirect();
 
   const [mounted, setMounted] = useState(false);
 
@@ -71,13 +74,13 @@ export function CartDrawer({
     // choose an address as a prerequisite to checkout; B2B shipping-address
     // editing instead happens directly on Shopify's hosted checkout page
     // (see the editableShippingAddress config in b2b-company-setup.functions.ts).
-    if (preparing) return;
-    const win = window.open("", "_blank");
+    // start() is false while a checkout is already starting (repeat clicks).
+    if (preparing || !checkoutRedirect.start()) return;
     setPreparing(true);
+    let leaving = false;
     try {
       const result = await prepareCheckout();
       if (result.url === null) {
-        win?.close();
         toast.error(checkoutFailureMessage(result.reason));
         return;
       }
@@ -92,14 +95,16 @@ export function CartDrawer({
         })),
         value: discountedSubtotal,
       });
-      if (win) win.location.href = result.url;
-      else window.open(result.url, "_blank");
+      // Same tab, same Shopify checkout URL (cart, variants, quantities,
+      // discounts and buyer identity all live on that cart).
+      leaving = true;
+      checkoutRedirect.redirect(result.url);
     } catch (error) {
       console.error("Checkout preparation failed:", error);
-      win?.close();
       toast.error("Couldn't start checkout. Please try again.");
     } finally {
       setPreparing(false);
+      if (!leaving) checkoutRedirect.reset();
     }
   };
 
@@ -316,10 +321,10 @@ export function CartDrawer({
                     </div>
                     <button
                       onClick={handleCheckout}
-                      disabled={isLoading || isSyncing || preparing}
+                      disabled={isLoading || isSyncing || preparing || checkoutRedirect.active}
                       className="flex w-full items-center justify-center gap-2 rounded-full bg-foreground py-3.5 text-[15px] font-medium text-background transition-colors hover:bg-foreground/90 disabled:opacity-50"
                     >
-                      {isLoading || isSyncing || preparing ? <Loader2 className="size-4 animate-spin" /> : "Checkout"}
+                      {isLoading || isSyncing || preparing || checkoutRedirect.active ? <Loader2 className="size-4 animate-spin" /> : "Checkout"}
                     </button>
                     <PrepaidCheckoutAssurance />
                   </div>
@@ -343,6 +348,7 @@ export function CartDrawer({
           </div>
         </div>
       , document.body)}
+      <CheckoutRedirectOverlay open={checkoutRedirect.active} />
     </>
   );
 }

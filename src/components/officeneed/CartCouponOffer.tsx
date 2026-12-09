@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { couponApplyButtonClass } from "@/components/officeneed/coupon-apply-button";
 import { Check, Loader2 } from "lucide-react";
 import { CATEGORY_PROMOTIONS, type CategoryPromotion } from "@/config/promotions";
 import { buildOfferViews, candidateItems, type OfferView } from "@/lib/cart-coupon-offers";
@@ -270,7 +271,7 @@ export function CartCouponOffer() {
             onClick={() => apply(promo.code)}
             disabled={disabled}
             aria-busy={busy}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-foreground px-4 text-[13px] font-medium text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 disabled:opacity-60"
+            className={couponApplyButtonClass}
           >
             {busy ? <><Loader2 className="size-3.5 animate-spin" aria-hidden /> Applying…</> : anyApplied ? `Switch to ${promo.code}` : "Apply Offer"}
           </button>

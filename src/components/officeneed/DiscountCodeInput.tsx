@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { couponApplyButtonClass } from "@/components/officeneed/coupon-apply-button";
 import { Loader2, Tag, X } from "lucide-react";
 import { useCartStore } from "@/stores/cartStore";
 import { DiscountConflictDialog, sameCodes, type DiscountConflict } from "@/components/officeneed/DiscountConflictDialog";
@@ -77,7 +78,7 @@ export function DiscountCodeInput() {
         <button
           type="submit"
           disabled={!code.trim() || busy || discountBusy}
-          className="inline-flex items-center justify-center rounded-full border border-foreground px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-foreground hover:text-background disabled:opacity-40"
+          className={couponApplyButtonClass}
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : "Apply"}
         </button>

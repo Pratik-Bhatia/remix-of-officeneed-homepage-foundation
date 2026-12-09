@@ -4,7 +4,9 @@ import { cn } from "@/lib/utils";
 import { FieldError, focusField } from "@/components/ui/field-error";
 import { toast } from "sonner";
 import { Gift, Loader2 } from "lucide-react";
-import customerAuthPromoBanner from "@/assets/customer-auth-promo.svg";
+// 1024px WebP render of customer-auth-promo.svg (that SVG wraps 12 embedded
+// PNGs, 3.8 MB); shown at most ~450px wide, so this covers 2x screens at 110 KB.
+import customerAuthPromoBanner from "@/assets/customer-auth-promo.webp";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -655,7 +657,7 @@ export function CustomerAuthModal({
               here (the DialogHeader below already carries the copy at this
               size). Same image asset as the desktop panel, never swapped
               when switching Sign In <-> Create Account. */}
-          {/* Promotional banner (SVG): shown whole with object-contain on its #F5F5F5 background. */}
+          {/* Promotional banner: shown whole with object-contain on its #F5F5F5 background. */}
           <div className="relative aspect-[3/2] max-h-[32dvh] w-full shrink-0 overflow-hidden bg-[#F5F5F5] lg:hidden">
             <img
               src={customerAuthPromoBanner}
@@ -1130,4 +1132,26 @@ export function CustomerAuthModal({
       {authContent}
     </Dialog>
   );
+}
+
+/**
+ * The Navbar loads this modal on demand (React.lazy) the first time it is
+ * needed. CustomerAuthModal initializes its mode (sign-in / register /
+ * company upgrade) on the closed -> open transition, so a component that
+ * mounts already open would skip that step. This wrapper mounts it closed,
+ * then passes the real `open` on the next render, so the transition -- and
+ * every initialization it drives -- happens exactly as when always mounted.
+ */
+export function DeferredCustomerAuthModal({
+  open,
+  onOpenChange,
+  initialEntryType,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialEntryType?: "customer" | "company" | undefined;
+}) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return <CustomerAuthModal open={mounted && open} onOpenChange={onOpenChange} initialEntryType={initialEntryType} />;
 }

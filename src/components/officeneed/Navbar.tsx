@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { lockScroll, unlockScroll } from "@/lib/scroll-lock";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { PromoAnnouncementBar } from "@/components/officeneed/PromoAnnouncementBar";
@@ -8,50 +8,29 @@ import { primaryNavCategories as navCategories, navItemTarget, navCategoryTarget
 import { useShopifyCollections } from "@/lib/shopify-overlay";
 import { CartDrawer } from "@/components/officeneed/CartDrawer";
 import { cn } from "@/lib/utils";
-import { SearchModal } from "./SearchModal";
-import { CustomerAuthModal } from "./CustomerAuthModal";
+import { whenIdleAfterLoad } from "@/lib/idle";
 import { useCustomer } from "@/lib/customer";
 
-// sessionStorage (not localStorage): this gates a once-per-TAB-SESSION
-// auto-popup, not a permanent dismissal -- a fresh browser session (or a
-// fresh incognito window) should see it again. No existing OfficeNeed
-// preference system covers this, so this is its own narrowly-scoped key.
-const AUTH_POPUP_SHOWN_KEY = "officeneed_auth_popup_shown";
-// When this tab session first reached the storefront. Navbar is rendered
-// per route (it remounts on every navigation), so the 20s countdown is
-// measured from this persisted timestamp -- navigating never restarts it.
-const AUTH_POPUP_ENTERED_AT_KEY = "officeneed_auth_popup_entered_at";
-const AUTH_POPUP_DELAY_MS = 20_000;
-// While the popup is due but blocked (another dialog open, excluded route),
-// re-check this often instead of covering whatever the visitor is doing.
-const AUTH_POPUP_RETRY_MS = 1_500;
-// The AUTOMATIC popup never covers these (prefix match): the cart (the
-// step right before Shopify's own checkout), /account (which already
-// renders the sign-in form inline when signed out), and the auth flows.
-// Manual entry points are unaffected.
-const AUTO_POPUP_EXCLUDED_PREFIXES = ["/cart", "/account", "/auth", "/activate", "/password-reset", "/reset-password"];
-
-function markAuthPopupShown() {
-  try {
-    sessionStorage.setItem(AUTH_POPUP_SHOWN_KEY, "true");
-  } catch {
-    // storage unavailable -- nothing to persist
-  }
-}
+// Search and sign-in are only needed once a visitor opens them, so their code
+// (and search's catalogue indexing) stays out of the chunk every page loads.
+// Both are prefetched once the page is idle, so opening one rarely waits.
+const loadSearchModal = () => import("./SearchModal");
+const loadAuthModal = () => import("./CustomerAuthModal");
+const SearchModal = lazy(() => loadSearchModal().then((m) => ({ default: m.SearchModal })));
+const CustomerAuthModal = lazy(() => loadAuthModal().then((m) => ({ default: m.DeferredCustomerAuthModal })));
 
 // Shiplystic's own branded tracking portal -- replaces the earlier
 // custom /track-order page. Navigates in the SAME tab (window.location.href,
 // not window.open) so this is a normal top-level redirect, not a popup.
 const SHIPLYSTIC_TRACKING_URL = "https://app.shiplystic.com/track/SLY26091";
 
-// Routes where an auth popup -- automatic (first-visit) or programmatic
-// (the shared open-auth-modal event, e.g. a session-expiry re-prompt)
-// -- must never cover the page: Shopify's password-reset email link
+// Routes where a programmatic auth popup (the shared open-auth-modal
+// event, e.g. a session-expiry re-prompt) must never cover the page: Shopify's password-reset email link
 // lands here with a one-time reset token in the URL, and a popup
 // appearing over it blocks completing the reset. No explicit,
 // user-clicked auth entry point (account icon, cart/wishlist "sign in",
 // the B2B upgrade prompt) is reachable from this page in the first
-// place, so suppressing both triggers here doesn't affect any of them.
+// place, so suppressing that trigger here doesn't affect any of them.
 const AUTH_POPUP_SUPPRESSED_ROUTES = ["/password-reset"];
 
 function Logo({ className }: { className?: string }) {
@@ -115,6 +94,19 @@ export function Navbar() {
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  // Mount each lazy modal the first time it opens, then keep it mounted.
+  const [searchUsed, setSearchUsed] = useState(false);
+  const [authUsed, setAuthUsed] = useState(false);
+  if (searchOpen && !searchUsed) setSearchUsed(true);
+  if (authOpen && !authUsed) setAuthUsed(true);
+  useEffect(
+    () =>
+      whenIdleAfterLoad(() => {
+        void loadSearchModal();
+        void loadAuthModal();
+      }),
+    [],
+  );
   // Which tab the auth modal opens on for an anonymous visitor -- set by
   // the Personal/Business Shopping mode switcher's "use a different
   // email" flow via open-auth-modal's optional CustomEvent detail (see
@@ -145,66 +137,9 @@ export function Navbar() {
     };
   }, [pathname]);
 
-  // Automatic auth popup, 20s after this tab session entered the
-  // storefront. Reuses the exact same modal/state as every other entry
-  // point above (setAuthOpen) -- no second modal. Gated on `status` (the
-  // same useCustomer() value the Account icon checks): "checking" is never
-  // treated as signed out, and a signed-in visitor never gets it.
-  //
-  // At most once per tab session: AUTH_POPUP_SHOWN_KEY is set the moment
-  // it auto-opens (so closing it never brings it back this session), and
-  // also when the visitor opens the modal manually first (which cancels
-  // the automatic one). Re-runs only reschedule from the persisted entry
-  // time, and each run's cleanup clears its timer -- one timer at a time,
-  // cancelled on unmount.
-  // The countdown starts when the session's first storefront page began
-  // loading (performance.timeOrigin = that navigation's start), so neither
-  // page hydration nor the customer status check adds to the 20s.
-  useEffect(() => {
-    try {
-      if (!sessionStorage.getItem(AUTH_POPUP_ENTERED_AT_KEY)) {
-        const navigationStart = Math.round(performance.timeOrigin) || Date.now();
-        sessionStorage.setItem(AUTH_POPUP_ENTERED_AT_KEY, String(navigationStart));
-      }
-    } catch {
-      // storage unavailable -- the effect below then never auto-opens
-    }
-  }, []);
-  useEffect(() => {
-    if (status !== "out") return;
-    let enteredAt: number;
-    try {
-      if (sessionStorage.getItem(AUTH_POPUP_SHOWN_KEY)) return;
-      if (authOpen) {
-        markAuthPopupShown(); // opened manually first -- cancel the automatic one
-        return;
-      }
-      enteredAt = Number(sessionStorage.getItem(AUTH_POPUP_ENTERED_AT_KEY)) || Date.now();
-    } catch {
-      // Private-mode/storage-disabled: fail safe to never auto-opening
-      // rather than re-opening on every navigation.
-      return;
-    }
-
-    let timer: ReturnType<typeof setTimeout>;
-    const tryOpen = () => {
-      const blocked =
-        AUTO_POPUP_EXCLUDED_PREFIXES.some((p) => pathname === p || pathname.startsWith(`${p}/`)) ||
-        searchOpen ||
-        mobileOpen ||
-        // Any other visible dialog (cart drawer, enquiry, chat, ...).
-        document.querySelector('[role="dialog"]:not([aria-hidden="true"])') !== null;
-      if (blocked) {
-        timer = setTimeout(tryOpen, AUTH_POPUP_RETRY_MS);
-        return;
-      }
-      markAuthPopupShown();
-      setAuthEntryType(undefined);
-      setAuthOpen(true);
-    };
-    timer = setTimeout(tryOpen, Math.max(0, enteredAt + AUTH_POPUP_DELAY_MS - Date.now()));
-    return () => clearTimeout(timer);
-  }, [status, pathname, authOpen, searchOpen, mobileOpen]);
+  // No automatic sign-in popup: browsing never asks a visitor to sign in.
+  // The modal opens only from explicit entry points (the Account icon, the
+  // open-auth-modal event used by sign-in-gated actions such as logo upload).
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -516,8 +451,16 @@ export function Navbar() {
         </nav>
       </div>
 
-      <SearchModal open={searchOpen} onOpenChange={setSearchOpen} anchorRef={headerRef} />
-      <CustomerAuthModal open={authOpen} onOpenChange={setAuthOpen} initialEntryType={authEntryType} />
+      {searchUsed ? (
+        <Suspense fallback={null}>
+          <SearchModal open={searchOpen} onOpenChange={setSearchOpen} anchorRef={headerRef} />
+        </Suspense>
+      ) : null}
+      {authUsed ? (
+        <Suspense fallback={null}>
+          <CustomerAuthModal open={authOpen} onOpenChange={setAuthOpen} initialEntryType={authEntryType} />
+        </Suspense>
+      ) : null}
     </>
   );
 }

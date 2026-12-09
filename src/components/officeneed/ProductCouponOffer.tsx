@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { couponApplyButtonClass } from "@/components/officeneed/coupon-apply-button";
 import { Check, Loader2 } from "lucide-react";
 import { getPromotionForProduct } from "@/config/promotions";
 import { formatMoney } from "@/lib/shopify";
@@ -141,7 +142,7 @@ export function ProductCouponOffer({
             className={
               applied
                 ? "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-green-700/40 bg-green-50 px-3.5 text-xs font-semibold text-green-800 sm:min-h-8"
-                : "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#D5CCB8] bg-[#F6F3EC] px-3.5 text-xs font-medium text-[#111111] transition-colors hover:bg-[#EFE9DC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-60 sm:min-h-8"
+                : couponApplyButtonClass
             }
           >
             {busy ? (

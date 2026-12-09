@@ -1,6 +1,6 @@
 import { createStart, createCsrfMiddleware, createMiddleware } from "@tanstack/react-start";
 
-import { attachSupabaseAuth } from "./integrations/supabase/auth-attacher";
+import { attachSupabaseAuthLazily } from "./lib/supabase-auth-middleware";
 import { renderErrorPage } from "./lib/error-page";
 import { handleAccessGateRequest } from "./lib/access-gate.server";
 import { handleShopifyOrderWebhookRequest } from "./lib/shopify-order-webhook.server";
@@ -48,5 +48,6 @@ const csrfMiddleware = createCsrfMiddleware({
 
 export const startInstance = createStart(() => ({
   requestMiddleware: [errorMiddleware, shopifyOrderWebhookMiddleware, accessGateMiddleware, csrfMiddleware],
-  functionMiddleware: [attachSupabaseAuth],
+  // Lazy equivalent of the generated attachSupabaseAuth (see the file for why).
+  functionMiddleware: [attachSupabaseAuthLazily],
 }));

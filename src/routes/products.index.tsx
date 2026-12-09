@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { shopifyImageUrl } from "@/lib/shopify-image";
 import {
   productSortOptions,
   products,
@@ -48,6 +49,9 @@ type ProductsSearch = {
   sort?: ProductSort;
   q?: string;
   f?: Record<string, string[]>;
+  /** `all`: the shopper explicitly picked a main category's "All" tab, so the
+   * whole category is shown instead of auto-selecting its first subcategory. */
+  view?: "all";
 };
 
 const categoryImages: Record<string, string> = {
@@ -64,8 +68,8 @@ const categoryImages: Record<string, string> = {
 // labels. Labels/order are display-only -- the taxonomy.ts keys ("Metal Pen",
 // "Drinkware & Utensils", "Pen", ...) and their handles/URLs stay untouched,
 // because branding limits, printable areas and the chat flow are keyed on
-// them. Because the category page itself is the "All" tab, opening a main
-// category no longer auto-redirects to its first subcategory.
+// them. Opening a main category still auto-selects its first subcategory;
+// the "All" tab adds view=all to the URL to show the whole category instead.
 type StripConfig = {
   /** Taxonomy keys in display order; any key not listed follows in taxonomy order. */
   order?: string[];
@@ -106,7 +110,7 @@ const stripConfigs: Record<MainCategory, StripConfig> = {
     density: "dense",
   },
   "Computer Peripherals": {
-    labels: { "Computer Accessories": "Accessories", Printer: "Printers" },
+    labels: { "Computer Accessories": "Accessories", "Cables & Adapters": "Cables & Adapters", Printer: "Printers" },
     density: "sparse",
   },
   "Officeneed Exclusive": { density: "sparse", productThumbnails: true },
@@ -115,6 +119,9 @@ const stripRowClass: Record<StripConfig["density"], string> = {
   dense: "gap-4 lg:justify-between lg:gap-3",
   sparse: "gap-4 lg:justify-start lg:gap-7",
 };
+
+/** Rendered width requested from Shopify for strip/category tile images (56-64px tiles, up to 3x density). */
+const STRIP_IMAGE_WIDTH = 160;
 
 const subcategoryImages: Record<string, string> = {
   "Gift Sets": "https://images.unsplash.com/photo-1513201099705-a9746e1e201f?auto=format&fit=crop&w=200&q=75",
@@ -157,6 +164,7 @@ export const Route = createFileRoute("/products/")({
     }
     if (rawQuery) result.q = rawQuery;
     if (rawF) result.f = rawF;
+    if (rawCollection && search["view"] === "all") result.view = "all";
     return result;
   },
   head: () => ({
@@ -189,9 +197,20 @@ function ProductsPage() {
         // price buckets don't mean anything in Fragrance), so a stale
         // selection carried across categories would silently filter out
         // every product instead of being ignored.
-        const { collection: _omit, missingMapping: _m, f: _f, segment: seg, ...rest } = prev;
+        const { collection: _omit, missingMapping: _m, f: _f, segment: seg, view: _v, ...rest } = prev;
         if (!next) return seg ? { ...rest, segment: seg } : rest;
         return seg && collectionInSegment(next, seg) ? { ...rest, segment: seg, collection: next } : { ...rest, collection: next };
+      },
+    });
+
+  // A main category's "All" tab: the same reset as setCollection, plus
+  // view=all so the first-subcategory auto-select below leaves it alone.
+  const showWholeCategory = (categoryHandle: string) =>
+    navigate({
+      search: (prev: ProductsSearch) => {
+        const { collection: _omit, missingMapping: _m, f: _f, segment: seg, view: _v, ...rest } = prev;
+        const base = seg && collectionInSegment(categoryHandle, seg) ? { ...rest, segment: seg } : rest;
+        return { ...base, collection: categoryHandle, view: "all" as const };
       },
     });
 
@@ -281,10 +300,10 @@ function ProductsPage() {
   // replaced (not pushed), so refresh keeps the selection and Back doesn't
   // bounce through the bare category.
   const isTopLevelCategory = !!taxonomyMatch && !taxonomyMatch.parentTitle && !!mainCategoryTitle;
+  const showingWholeCategory = isTopLevelCategory && search.view === "all";
   const firstSubcategory = useMemo((): { status: "none" | "pending" } | { status: "redirect"; handle: string } => {
-    // Corporate Gifting's own page is its "All" tab, so it stays put.
-    // The category's own page is its strip's "All" tab, so it stays put.
-    if (!isTopLevelCategory || !mainCategoryTitle) return { status: "none" };
+    // An explicit "All" tab click (view=all) keeps the whole category.
+    if (!isTopLevelCategory || !mainCategoryTitle || showingWholeCategory) return { status: "none" };
     if (collectionsLoading || catalogueStatus === "loading" || catalogueStatus === "idle") return { status: "pending" };
     if (catalogueStatus !== "success") return { status: "none" };
     const first = Object.values(TAXONOMY[mainCategoryTitle].subcategories).find(
@@ -294,7 +313,7 @@ function ProductsPage() {
         catalogue.some((p) => p.collectionHandles?.includes(sub.handle!)),
     );
     return first?.handle ? { status: "redirect", handle: first.handle } : { status: "none" };
-  }, [isTopLevelCategory, mainCategoryTitle, collectionsLoading, catalogueStatus, collections, catalogue]);
+  }, [isTopLevelCategory, showingWholeCategory, mainCategoryTitle, collectionsLoading, catalogueStatus, collections, catalogue]);
 
   useEffect(() => {
     if (firstSubcategory.status !== "redirect") return;
@@ -319,10 +338,10 @@ function ProductsPage() {
     // (180x180.svg, CDN-hosted) instead of the Shopify-hosted collection SVG.
     if (handle === TAXONOMY["Officeneed Exclusive"].handle) return exclusiveLogoUrl;
     const shopifyCol = collections.find(c => c.handle === handle);
-    if (handle === "consumables") {
-      console.log("[icon-debug] consumables lookup →", { shopifyCol, allHandles: collections.map(c => c.handle) });
-    }
-    return shopifyCol?.image?.url ?? null;
+    // Shopify's original upload (up to ~340 KB) is far larger than the 56-64px
+    // tile it fills; a 160px render covers 3x-density screens at a fraction
+    // of the bytes (shopifyImageUrl leaves non-Shopify URLs untouched).
+    return shopifyCol?.image?.url ? shopifyImageUrl(shopifyCol.image.url, STRIP_IMAGE_WIDTH) : null;
   };
 
 
@@ -330,6 +349,17 @@ function ProductsPage() {
   // query, no active filters applied yet). This is what filter options are
   // derived from, so a subcategory only ever offers values its own products
   // actually support (e.g. "Under ₹100" won't appear if nothing here is).
+  // Every collection handle a main category's page spans (its own + each
+  // subcategory's); null on subcategory and non-taxonomy pages.
+  const wholeCategoryHandles = useMemo(() => {
+    if (!isTopLevelCategory || !mainCategoryTitle) return null;
+    const handles = new Set<string>();
+    const main = TAXONOMY[mainCategoryTitle];
+    if (main.handle) handles.add(main.handle);
+    for (const sub of Object.values(main.subcategories)) if (sub.handle) handles.add(sub.handle);
+    return handles;
+  }, [isTopLevelCategory, mainCategoryTitle]);
+
   const categoryScoped = useMemo(() => {
     if (missingMapping) return [];
     return catalogue.filter((p) => {
@@ -340,14 +370,19 @@ function ProductsPage() {
         // Shopify products: use ONLY the collection handles Shopify assigned.
         // Never guess from title/tags/category fields — those come from classify()
         // which is keyword-based and causes cross-category contamination.
-        return collection ? p.collectionHandles!.includes(collection) : false;
+        if (!collection) return false;
+        // A main category covers its own collection AND every subcategory
+        // collection: a product tagged only "cables-and-adapters" in Shopify
+        // still belongs to Computer Peripherals' "All" view.
+        if (wholeCategoryHandles) return p.collectionHandles!.some((h) => wholeCategoryHandles.has(h));
+        return p.collectionHandles!.includes(collection);
       }
       // Static/legacy products (no Shopify data): fall back to local taxonomy.
       if (!taxonomyMatch) return false;
       if (taxonomyMatch.parentTitle) return !!p.subcategories?.includes(taxonomyMatch.node.title);
       return p.category === taxonomyMatch.node.title;
     });
-  }, [catalogue, collection, isAllProducts, missingMapping, segment, taxonomyMatch]);
+  }, [catalogue, collection, isAllProducts, missingMapping, segment, taxonomyMatch, wholeCategoryHandles]);
 
   const lastTrackedListKeyRef = useRef<string | null>(null);
   useEffect(() => {
@@ -523,16 +558,16 @@ function ProductsPage() {
   // bold single-item photos carry equal weight; labels stay on one line.
   const renderSubcategoryTile = ({
     key,
-    handle,
     label,
     isActive,
     icon,
+    onSelect,
   }: {
     key: string;
-    handle: string;
     label: string;
     isActive: boolean;
     icon: ReactNode;
+    onSelect: () => void;
   }) => (
     <li
       key={key}
@@ -541,7 +576,7 @@ function ProductsPage() {
     >
       <button
         type="button"
-        onClick={() => setCollection(handle)}
+        onClick={onSelect}
         aria-current={isActive ? "page" : undefined}
         className="group flex w-full flex-col items-center gap-2 focus:outline-none"
       >
@@ -576,7 +611,7 @@ function ProductsPage() {
   // First photo of the first product in a collection (Officeneed Exclusive's
   // tiles show real products rather than its store-logo collection images).
   const firstProductImage = (handle: string): string | null =>
-    catalogue.find((p) => p.collectionHandles?.includes(handle) && p.images?.[0])?.images[0] ?? null;
+    shopifyImageUrl(catalogue.find((p) => p.collectionHandles?.includes(handle) && p.images?.[0])?.images[0], STRIP_IMAGE_WIDTH) || null;
 
   const subcategoryItems = mainCategoryTitle && stripConfig
     ? (() => {
@@ -593,7 +628,7 @@ function ProductsPage() {
           : getCollectionImage(sub.handle);
         return renderSubcategoryTile({
           key: sub.handle,
-          handle: sub.handle,
+          onSelect: () => setCollection(sub.handle),
           label,
           isActive: sub.handle === activeSubcategoryHandle,
           icon: collectionsLoading ? (
@@ -605,11 +640,13 @@ function ProductsPage() {
       });
       const parentHandle = TAXONOMY[mainCategoryTitle].handle;
       if (!parentHandle) return tiles;
-      const allActive = collection === parentHandle;
+      // Active whenever the whole category is what's shown: an explicit All
+      // click, or a category with no subcategory to auto-select.
+      const allActive = collection === parentHandle && !awaitingSubcategory;
       return [
         renderSubcategoryTile({
           key: "all",
-          handle: parentHandle,
+          onSelect: () => showWholeCategory(parentHandle),
           label: "All",
           isActive: allActive,
           icon: (
