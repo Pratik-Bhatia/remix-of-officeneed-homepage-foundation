@@ -15,7 +15,7 @@ import type { MainCategory } from "@/lib/taxonomy";
  *
  * This list only decides where an offer is ADVERTISED and which items are
  * worth asking Shopify about. Whether a code actually applies -- including
- * OFFICENEED20's one-use-per-customer limit -- is always Shopify's answer
+ * the fragrance code's one-use-per-customer limit -- is always Shopify's answer
  * (cart discountCodes.applicable + per-line discountAllocations).
  */
 export interface CategoryPromotion {
@@ -49,8 +49,8 @@ export const CATEGORY_PROMOTIONS: readonly CategoryPromotion[] = [
   {
     category: "Fragrance Gifting",
     label: "Fragrance",
-    code: "OFFICENEED20",
-    percentOff: 20,
+    code: "OFFICENEED05",
+    percentOff: 5,
     eligibleLabel: "fragrances",
     collectionHandles: ["perfumes", "european-perfume", "eastern-perfume", "perfume-gift-set-1"],
     terms: "One use per customer.",

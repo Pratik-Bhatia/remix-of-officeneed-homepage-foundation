@@ -13,7 +13,7 @@ const line = (sub, total, quantity = 1) => ({
 });
 
 test("an applicable code reports Shopify's own before/after line totals and the savings", () => {
-  const r = interpretPreviewCart(cart([{ code: "OFFICENEED20", applicable: true }], line("11210.0", "8968.0")), "OFFICENEED20");
+  const r = interpretPreviewCart(cart([{ code: "OFFICENEED05", applicable: true }], line("11210.0", "8968.0")), "OFFICENEED05");
   assert.equal(r.status, "applied");
   assert.equal(r.originalTotal, 11210);
   assert.equal(r.discountedTotal, 8968);
@@ -29,7 +29,7 @@ test("quantity is reported and the totals are for the whole line", () => {
 });
 
 test("a code Shopify marks not applicable is never shown as applied (invalid, expired, ineligible, below minimum all look alike)", () => {
-  assert.deepEqual(interpretPreviewCart(cart([{ code: "OFFICENEED20", applicable: false }], line(100, 100)), "OFFICENEED20"), { status: "not-applicable", code: "OFFICENEED20" });
+  assert.deepEqual(interpretPreviewCart(cart([{ code: "OFFICENEED05", applicable: false }], line(100, 100)), "OFFICENEED05"), { status: "not-applicable", code: "OFFICENEED05" });
   assert.equal(interpretPreviewCart(cart([], line(100, 100)), "NOPE").status, "not-applicable");
 });
 
@@ -103,8 +103,8 @@ test("only newly seen variants are previewed, in one batch", async () => {
 test("a buyer-identity change (scope) starts from an empty cache", async () => {
   resetCouponPreviewCache();
   const f = fakeFetcher(new Set([A]));
-  await resolveEligibility("OFFICENEED20", "guest|personal", [{ variantId: A, quantity: 1 }], f);
-  await resolveEligibility("OFFICENEED20", "c:abc|gid://shopify/CompanyLocation/9", [{ variantId: A, quantity: 1 }], f);
+  await resolveEligibility("OFFICENEED05", "guest|personal", [{ variantId: A, quantity: 1 }], f);
+  await resolveEligibility("OFFICENEED05", "c:abc|gid://shopify/CompanyLocation/9", [{ variantId: A, quantity: 1 }], f);
   assert.equal(f.calls.length, 2);
 });
 
@@ -166,8 +166,8 @@ test("L4: eligibility answers expire after 5 minutes", async () => {
 test("M4: one whole-bag savings preview also answers eligibility -- no second preview", async () => {
   resetCouponPreviewCache();
   const f = fakeFetcher(new Set([A]));
-  await resolveSavings("OFFICENEED20", "s", [{ variantId: A, quantity: 2 }, { variantId: B, quantity: 1 }], f);
-  const r = await resolveEligibility("OFFICENEED20", "s", [{ variantId: A, quantity: 2 }, { variantId: B, quantity: 1 }], f);
+  await resolveSavings("OFFICENEED05", "s", [{ variantId: A, quantity: 2 }, { variantId: B, quantity: 1 }], f);
+  const r = await resolveEligibility("OFFICENEED05", "s", [{ variantId: A, quantity: 2 }, { variantId: B, quantity: 1 }], f);
   assert.deepEqual(Object.fromEntries(r), { [A]: true, [B]: false });
   assert.equal(f.calls.length, 1);
 });

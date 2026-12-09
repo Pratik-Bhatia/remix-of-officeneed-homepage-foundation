@@ -3,10 +3,8 @@ import { CLARITY_MASK } from "@/lib/clarity";
 import { cn } from "@/lib/utils";
 import { FieldError, focusField } from "@/components/ui/field-error";
 import { toast } from "sonner";
-import { Gift, Loader2 } from "lucide-react";
-// 1024px WebP render of customer-auth-promo.svg (that SVG wraps 12 embedded
-// PNGs, 3.8 MB); shown at most ~450px wide, so this covers 2x screens at 110 KB.
-import customerAuthPromoBanner from "@/assets/customer-auth-promo.webp";
+import { Check, Gift, Loader2 } from "lucide-react";
+import officeneedLogo from "@/assets/officeneed-logo.svg";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -648,68 +646,68 @@ export function CustomerAuthModal({
     </div>
   );
 
+  // Image-free, single-column sign-in card (Individual + Corporate). The
+  // header carries the brand: logo, a soft warm wash in the site's accent
+  // tones, the title, and the benefits the copy already promises.
+  const premiumSurfaceClass =
+    "flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden rounded-2xl border-[#E8E2D4] p-0 shadow-[0_24px_60px_-20px_rgba(17,17,17,0.25)] sm:max-w-[440px]";
+  const premiumEmbeddedClass = "max-w-[440px] border-[#E8E2D4] shadow-[0_24px_60px_-28px_rgba(17,17,17,0.2)]";
+  const premiumButtonClass = "h-11 w-full rounded-full text-[15px] font-medium";
+  const premiumHeader = ({ title, subtitle, benefits }: { title: string; subtitle: string; benefits: string[] }) => (
+    <div className="shrink-0 bg-[linear-gradient(180deg,#F6F3EC_0%,#FBFAF6_55%,#FFFFFF_100%)] px-6 pb-5 pt-7 text-center sm:px-8 sm:pt-8">
+      <img src={officeneedLogo} alt="Officeneed" width={156} height={39} className="mx-auto h-7 w-auto" />
+      <div aria-hidden className="mx-auto mt-5 h-px w-10 bg-[#D5CCB8]" />
+      <h2 className="mt-5 text-[22px] font-semibold leading-tight tracking-tight text-[#111111] sm:text-2xl">{title}</h2>
+      <p className="mx-auto mt-2 max-w-[340px] text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+      <ul className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs font-medium text-[#111111]/80">
+        {benefits.map((b) => (
+          <li key={b} className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="grid size-4 place-items-center rounded-full bg-[#111111] text-white">
+              <Check className="size-2.5" strokeWidth={3} />
+            </span>
+            {b}
+          </li>
+        ))}
+      </ul>
+      <Tabs
+        value={entryType}
+        onValueChange={(v) => {
+          setEntryType(v as "customer" | "company");
+          setMode("signin");
+          setGstError(null);
+          setPhoneError(null);
+        }}
+        className="mt-6 w-full"
+      >
+        <TabsList className="grid h-11 w-full grid-cols-2 rounded-full border border-[#E8E2D4] bg-white p-1">
+          <TabsTrigger value="customer" className="rounded-full text-sm data-[state=active]:bg-[#111111] data-[state=active]:text-white data-[state=active]:shadow-none">
+            Individual
+          </TabsTrigger>
+          <TabsTrigger value="company" className="rounded-full text-sm data-[state=active]:bg-[#111111] data-[state=active]:text-white data-[state=active]:shadow-none">
+            Corporate
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+    </div>
+  );
+
   const authContent = (
     <>
       {showCustomerAuthLayout ? (
-        <AuthSurface embedded={embedded} className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md lg:max-w-4xl lg:flex-row">
-          {/* Compact image banner -- mobile/tablet only (below lg:). Fixed,
-              modest height so the form stays the priority; no text overlay
-              here (the DialogHeader below already carries the copy at this
-              size). Same image asset as the desktop panel, never swapped
-              when switching Sign In <-> Create Account. */}
-          {/* Promotional banner: shown whole with object-contain on its #F5F5F5 background. */}
-          <div className="relative aspect-[3/2] max-h-[32dvh] w-full shrink-0 overflow-hidden bg-[#F5F5F5] lg:hidden">
-            <img
-              src={customerAuthPromoBanner}
-              alt="Officeneed Promotional Offers"
-              width={768}
-              height={768}
-              decoding="async"
-              className="h-full w-full object-contain"
-            />
-          </div>
-
-          {/* Visual panel -- desktop only (lg:+): the promotional banner alone, edge to edge with object-contain. */}
-          <div className="relative hidden shrink-0 items-center justify-center overflow-hidden bg-[#F5F5F5] lg:flex lg:w-1/2">
-            <img
-              src={customerAuthPromoBanner}
-              alt="Officeneed Promotional Offers"
-              width={768}
-              height={768}
-              decoding="async"
-              className="h-auto max-h-full w-full object-contain"
-            />
-          </div>
+        <AuthSurface embedded={embedded} className={premiumSurfaceClass} embeddedClassName={premiumEmbeddedClass}>
 
           {/* Form column -- same handleSubmit, same field names, same
               passwordField/noAutofill helpers the Company/forgot branch
               below uses; only the markup/spacing around them is new. */}
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="shrink-0 space-y-4 px-5 pb-4 pt-6 sm:px-8 sm:pt-8">
-              <div className="flex flex-col space-y-1.5 text-center sm:text-left">
-                <h2 className="text-lg font-semibold leading-none tracking-tight">{mode === "signin" ? "Welcome back" : "Create your account"}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {mode === "signin"
-                    ? "Sign in to access your orders, saved products, and account details."
-                    : "Join Officeneed to track orders, save products, and manage your account."}
-                </p>
-              </div>
-              <Tabs
-                value={entryType}
-                onValueChange={(v) => {
-                  setEntryType(v as "customer" | "company");
-                  setMode("signin");
-                  setGstError(null);
-                  setPhoneError(null);
-                }}
-                className="w-full"
-              >
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="customer">Individual</TabsTrigger>
-                  <TabsTrigger value="company">Corporate</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
+            {premiumHeader({
+              title: mode === "signin" ? "Welcome back" : "Create your account",
+              subtitle:
+                mode === "signin"
+                  ? "Sign in to access your orders, saved products, and account details."
+                  : "Join Officeneed to track orders, save products, and manage your account.",
+              benefits: ["Order tracking", "Saved products", "Account details"],
+            })}
 
             <form key={formKey} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" autoComplete="on">
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 pb-4 pt-1 sm:px-8" data-scrollable="true">
@@ -734,7 +732,7 @@ export function CustomerAuthModal({
               </div>
 
               <div className="shrink-0 px-5 pb-5 pt-3 sm:px-8">
-                <Button type="submit" className="w-full" disabled={busy}>
+                <Button type="submit" className={premiumButtonClass} disabled={busy}>
                   {busy ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
                   {mode === "signin" ? "Sign In" : "Create Account"}
                 </Button>
@@ -753,60 +751,20 @@ export function CustomerAuthModal({
           </div>
         </AuthSurface>
       ) : showCompanyAuthLayout ? (
-        <AuthSurface embedded={embedded} className="flex max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md lg:max-w-4xl lg:flex-row">
-          {/* Compact image banner -- mobile/tablet only (below lg:). */}
-          <div className="relative aspect-[3/2] max-h-[32dvh] w-full shrink-0 overflow-hidden bg-[#F5F5F5] lg:hidden">
-            <img
-              src={customerAuthPromoBanner}
-              alt="Officeneed Promotional Offers"
-              width={768}
-              height={768}
-              decoding="async"
-              className="h-full w-full object-contain"
-            />
-          </div>
-
-          {/* Visual panel -- desktop only (lg:+): the promotional banner alone, edge to edge with object-contain. */}
-          <div className="relative hidden shrink-0 items-center justify-center overflow-hidden bg-[#F5F5F5] lg:flex lg:w-1/2">
-            <img
-              src={customerAuthPromoBanner}
-              alt="Officeneed Promotional Offers"
-              width={768}
-              height={768}
-              decoding="async"
-              className="h-auto max-h-full w-full object-contain"
-            />
-          </div>
+        <AuthSurface embedded={embedded} className={cn(premiumSurfaceClass, mode === "register" && "sm:max-w-[560px]")} embeddedClassName={cn(premiumEmbeddedClass, mode === "register" && "max-w-[560px]")}>
 
           {/* Form column -- same handleSubmit/field names/validation the
               untouched branch below uses for upgrade and for forgot
               password; only the markup/organization is new. */}
           <div className="flex min-h-0 flex-1 flex-col">
-            <div className="shrink-0 space-y-4 px-5 pb-4 pt-6 sm:px-8 sm:pt-8">
-              <div className="flex flex-col space-y-1.5 text-center sm:text-left">
-                <h2 className="text-lg font-semibold leading-none tracking-tight">{mode === "signin" ? "Welcome back, business" : "Create your business account"}</h2>
-                <p className="text-sm text-muted-foreground">
-                  {mode === "signin"
-                    ? "Sign in to access your corporate pricing, orders, and account details."
-                    : "Register your business to access corporate pricing, streamlined ordering, and more."}
-                </p>
-              </div>
-              <Tabs
-                value={entryType}
-                onValueChange={(v) => {
-                  setEntryType(v as "customer" | "company");
-                  setMode("signin");
-                  setGstError(null);
-                  setPhoneError(null);
-                }}
-                className="w-full"
-              >
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="customer">Individual</TabsTrigger>
-                  <TabsTrigger value="company">Corporate</TabsTrigger>
-                </TabsList>
-              </Tabs>
-            </div>
+            {premiumHeader({
+              title: mode === "signin" ? "Welcome back, business" : "Create your business account",
+              subtitle:
+                mode === "signin"
+                  ? "Sign in to access your corporate pricing, orders, and account details."
+                  : "Register your business to access corporate pricing, streamlined ordering, and more.",
+              benefits: ["Corporate pricing", "Streamlined ordering", "Order history"],
+            })}
 
             <form key={formKey} onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col" autoComplete="on">
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 pb-4 pt-1 sm:px-8" data-scrollable="true">
@@ -890,7 +848,7 @@ export function CustomerAuthModal({
               </div>
 
               <div className="shrink-0 border-t border-border bg-background px-5 pb-5 pt-3 sm:px-8">
-                <Button type="submit" className="w-full" disabled={busy}>
+                <Button type="submit" className={premiumButtonClass} disabled={busy}>
                   {busy ? <Loader2 className="size-4 animate-spin mr-2" /> : null}
                   {mode === "signin" ? "Sign In" : "Create Business Account"}
                 </Button>

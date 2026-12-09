@@ -5,7 +5,7 @@ import { parseDiscountLink, normalizeDiscountCode } from "./discount-link.ts";
 
 test("reads ?discount=CODE, normalises case and removes it from the URL", () => {
   assert.deepEqual(parseDiscountLink("?discount=officeneed10"), { code: "OFFICENEED10", present: true, cleanedSearch: "" });
-  assert.deepEqual(parseDiscountLink("?collection=bags&discount=OFFICENEED20&q=x"), { code: "OFFICENEED20", present: true, cleanedSearch: "?collection=bags&q=x" });
+  assert.deepEqual(parseDiscountLink("?collection=bags&discount=OFFICENEED05&q=x"), { code: "OFFICENEED05", present: true, cleanedSearch: "?collection=bags&q=x" });
 });
 
 test("no parameter: untouched", () => {

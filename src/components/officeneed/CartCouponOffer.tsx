@@ -37,7 +37,7 @@ function checkoutNote(promo: CategoryPromotion): string {
 }
 
 /**
- * Cart coupon offers (OFFICENEED10 / OFFICENEED20), shared by the cart drawer
+ * Cart coupon offers (OFFICENEED10 / OFFICENEED05), shared by the cart drawer
  * and the cart page. Every eligibility answer, saving and applied state comes
  * from Shopify: cached per-variant previews decide which offers to show (and
  * the eligible item count), Shopify-priced whole-bag previews compare two

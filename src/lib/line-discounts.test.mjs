@@ -16,7 +16,7 @@ test("sums only Shopify's amounts, per line and per code (case-insensitive)", ()
   assert.equal(lineDiscountTotal(items[0], "OFFICENEED10"), 79.9);
   assert.equal(lineDiscountTotal(items[3]), 0);
   assert.equal(codeSavings(items, "OFFICENEED10"), 102.8);
-  assert.equal(codeSavings(items, "OFFICENEED20"), 0);
+  assert.equal(codeSavings(items, "OFFICENEED05"), 0);
   assert.equal(linesDiscountedBy(items, "OFFICENEED10"), 2);
 });
 

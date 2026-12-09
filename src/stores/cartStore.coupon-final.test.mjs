@@ -25,8 +25,8 @@ mock.module("@/lib/customer-cart.functions", { namedExports: { getCustomerCart: 
 
 const V_BAG = "gid://shopify/ProductVariant/bag", V_DIARY = "gid://shopify/ProductVariant/diary", V_PERFUME = "gid://shopify/ProductVariant/perfume";
 const PRICE = { [V_BAG]: 1249, [V_DIARY]: 229, [V_PERFUME]: 2000 };
-const ELIGIBLE = { OFFICENEED10: new Set([V_BAG, V_DIARY]), OFFICENEED20: new Set([V_PERFUME]) };
-const PCT = { OFFICENEED10: 0.1, OFFICENEED20: 0.2 };
+const ELIGIBLE = { OFFICENEED10: new Set([V_BAG, V_DIARY]), OFFICENEED05: new Set([V_PERFUME]) };
+const PCT = { OFFICENEED10: 0.1, OFFICENEED05: 0.2 };
 const money = (n) => ({ amount: n.toFixed(2), currencyCode: "INR" });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let clock = Date.parse("2026-11-13T10:00:00Z");
@@ -189,9 +189,9 @@ test("Bug J: removing a code from the bag forgets the matching product-page sele
 });
 
 test("Bug J: removing a different code leaves the selection alone", async () => {
-  setup("gid://shopify/Cart/J2", [[V_PERFUME, 1]], ["OFFICENEED20"]);
+  setup("gid://shopify/Cart/J2", [[V_PERFUME, 1]], ["OFFICENEED05"]);
   useCouponStore.getState().select("OFFICENEED10");
-  await useCartStore.getState().removeDiscountCode("OFFICENEED20");
+  await useCartStore.getState().removeDiscountCode("OFFICENEED05");
   assert.equal(useCouponStore.getState().selectedCode, "OFFICENEED10");
 });
 

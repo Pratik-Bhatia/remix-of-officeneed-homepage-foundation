@@ -36,8 +36,8 @@ mock.module("@/lib/customer-cart.functions", {
 // ---- fake Shopify ----------------------------------------------------------
 const V_BAG = "gid://shopify/ProductVariant/bag", V_PERFUME = "gid://shopify/ProductVariant/perfume";
 const PRICE = { [V_BAG]: 1249, [V_PERFUME]: 2000 };
-const ELIGIBLE = { OFFICENEED10: new Set([V_BAG]), OFFICENEED20: new Set([V_PERFUME]) };
-const PCT = { OFFICENEED10: 0.1, OFFICENEED20: 0.2 };
+const ELIGIBLE = { OFFICENEED10: new Set([V_BAG]), OFFICENEED05: new Set([V_PERFUME]) };
+const PCT = { OFFICENEED10: 0.1, OFFICENEED05: 0.2 };
 const money = (n) => ({ amount: n.toFixed(2), currencyCode: "INR" });
 let clock = Date.parse("2026-11-13T10:00:00Z");
 const carts = new Map();
@@ -213,7 +213,7 @@ test("L5: two simultaneous applies never stack -- the second sees the first and 
   setup("gid://shopify/Cart/D", [[V_BAG, 1], [V_PERFUME, 1]]);
   const [a, b] = await Promise.all([
     useCartStore.getState().applyDiscountCodeChecked("OFFICENEED10"),
-    useCartStore.getState().applyDiscountCodeChecked("OFFICENEED20"),
+    useCartStore.getState().applyDiscountCodeChecked("OFFICENEED05"),
   ]);
   assert.equal(a.status, "applied");
   assert.equal(b.status, "conflict");
@@ -232,7 +232,7 @@ test("L5: discountBusy is true while a discount change runs and false afterwards
 
 // ---- Performance: conflict checks -----------------------------------------
 test("conflict between our two non-combinable codes needs no 'together' preview, and reuses cached savings", async () => {
-  setup("gid://shopify/Cart/F", [[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED20"]);
+  setup("gid://shopify/Cart/F", [[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED05"]);
   let r = await useCartStore.getState().applyDiscountCodeChecked("OFFICENEED10");
   assert.equal(r.status, "conflict");
   assert.equal(previews, 1, "only the candidate's savings preview");
@@ -263,12 +263,12 @@ test("M2: a guest code is carried into the account's saved bag when that bag has
 
 test("M2: the account bag's own code is never replaced -- the shopper is told instead", async () => {
   clock += 1000;
-  carts.set("gid://shopify/Cart/SAVED2", { codes: ["OFFICENEED20"], lines: [{ id: V_PERFUME, qty: 1 }], stamp: clock });
+  carts.set("gid://shopify/Cart/SAVED2", { codes: ["OFFICENEED05"], lines: [{ id: V_PERFUME, qty: 1 }], stamp: clock });
   setup("gid://shopify/Cart/GUEST2", [[V_BAG, 1]], ["OFFICENEED10"]);
   savedCartId = "gid://shopify/Cart/SAVED2"; customerToken = "tok2";
   await useCartStore.getState().syncCustomerCart("tok2");
-  assert.deepEqual(carts.get("gid://shopify/Cart/SAVED2").codes, ["OFFICENEED20"]);
-  assert.ok(toasts.some(([kind, m]) => kind === "info" && m.includes("OFFICENEED20") && m.includes("OFFICENEED10")));
+  assert.deepEqual(carts.get("gid://shopify/Cart/SAVED2").codes, ["OFFICENEED05"]);
+  assert.ok(toasts.some(([kind, m]) => kind === "info" && m.includes("OFFICENEED05") && m.includes("OFFICENEED10")));
 });
 
 test("M2: no guest code means no discount change on the saved bag", async () => {
@@ -285,7 +285,7 @@ test("L6: a token change in another tab is recognised; the coupon session resets
   assert.equal(isCustomerTokenStorageChange("officeneed_customer_token"), true);
   assert.equal(isCustomerTokenStorageChange(null), true);
   assert.equal(isCustomerTokenStorageChange("shopify-cart"), false);
-  useCouponStore.getState().select("officeneed20");
+  useCouponStore.getState().select("officeneed05");
   useCouponStore.getState().setPendingLinkCode("officeneed10");
   useCouponStore.getState().resetSession();
   assert.deepEqual([useCouponStore.getState().selectedCode, useCouponStore.getState().pendingLinkCode], [null, null]);
@@ -301,10 +301,10 @@ test("Bug K: declining a link code (Keep) forgets both the pending code and the 
 });
 
 test("Bug K: forgetting a link code never clears an unrelated selection", () => {
-  useCouponStore.getState().select("OFFICENEED20");
+  useCouponStore.getState().select("OFFICENEED05");
   useCouponStore.getState().setPendingLinkCode("OFFICENEED10");
   useCouponStore.getState().forgetLinkCode("OFFICENEED10");
-  assert.equal(useCouponStore.getState().selectedCode, "OFFICENEED20");
+  assert.equal(useCouponStore.getState().selectedCode, "OFFICENEED05");
   assert.equal(useCouponStore.getState().pendingLinkCode, null);
 });
 
@@ -315,7 +315,7 @@ test("deferred link notice: the tried-for bag is remembered for the session and 
   assert.equal(useCouponStore.getState().pendingLinkTriedFor, "v1,v2");
   const stored = JSON.parse(sessionStorage.getItem("officeneed-selected-coupon")).state;
   assert.equal(stored.pendingLinkTriedFor, "v1,v2", "persisted, so a reload doesn't re-try or re-announce it");
-  useCouponStore.getState().setPendingLinkCode("OFFICENEED20");
+  useCouponStore.getState().setPendingLinkCode("OFFICENEED05");
   assert.equal(useCouponStore.getState().pendingLinkTriedFor, null, "a new link starts fresh");
   useCouponStore.getState().markPendingLinkTried("v1");
   useCouponStore.getState().clearPendingLinkCode();

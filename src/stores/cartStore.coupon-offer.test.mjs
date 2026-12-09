@@ -32,11 +32,11 @@ mock.module("@/lib/customer-cart.functions", {
 
 // ---- fake Shopify discount engine ---------------------------------------
 const V_BAG = "gid://shopify/ProductVariant/bag";        // OFFICENEED10 collection
-const V_PERFUME = "gid://shopify/ProductVariant/perfume"; // OFFICENEED20 collection
+const V_PERFUME = "gid://shopify/ProductVariant/perfume"; // OFFICENEED05 collection
 const V_PAPER = "gid://shopify/ProductVariant/paper";    // no promotion
 const PRICE = { [V_BAG]: 1249, [V_PERFUME]: 2000, [V_PAPER]: 300 };
-const ELIGIBLE = { OFFICENEED10: new Set([V_BAG]), OFFICENEED20: new Set([V_PERFUME]) };
-const PCT = { OFFICENEED10: 0.1, OFFICENEED20: 0.2 };
+const ELIGIBLE = { OFFICENEED10: new Set([V_BAG]), OFFICENEED05: new Set([V_PERFUME]) };
+const PCT = { OFFICENEED10: 0.1, OFFICENEED05: 0.2 };
 const COMBINABLE = new Set(["FREESHIP"]); // a code that combines with anything, applies to nothing per-line
 let usedByCustomer = new Set();
 const money = (n) => ({ amount: n.toFixed(2), currencyCode: "INR" });
@@ -164,35 +164,35 @@ test("ineligible-only cart: Shopify says not applicable and the code is not left
 });
 
 test("conflict: another non-combinable code is applied -> returns both Shopify savings and does NOT change the cart", async () => {
-  setup([[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED20"]);
+  setup([[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED05"]);
   const before = structuredClone(useCartStore.getState().discountCodes);
   const r = await useCartStore.getState().applyDiscountCodeChecked("OFFICENEED10");
   assert.equal(r.status, "conflict");
-  assert.deepEqual(r.existing, [{ code: "OFFICENEED20", applicable: true, savings: 400 }]);
+  assert.deepEqual(r.existing, [{ code: "OFFICENEED05", applicable: true, savings: 400 }]);
   assert.equal(r.candidateSavings, 124.9);
   assert.equal(calls.update, 0, "the real cart was not modified");
   assert.deepEqual(useCartStore.getState().discountCodes, before);
-  assert.deepEqual(realCart.codes, ["OFFICENEED20"]);
+  assert.deepEqual(realCart.codes, ["OFFICENEED05"]);
 });
 
-test("replace after confirmation: OFFICENEED20 -> OFFICENEED10, and back again", async () => {
-  setup([[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED20"]);
+test("replace after confirmation: OFFICENEED05 -> OFFICENEED10, and back again", async () => {
+  setup([[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED05"]);
   let r = await useCartStore.getState().replaceDiscountCode("OFFICENEED10");
   assert.equal(r.status, "applied");
   assert.deepEqual(realCart.codes, ["OFFICENEED10"]);
   assert.equal(useCartStore.getState().items.find((i) => i.variantId === V_BAG).lineDiscounts[0].amount.amount, "124.90");
-  r = await useCartStore.getState().replaceDiscountCode("OFFICENEED20");
+  r = await useCartStore.getState().replaceDiscountCode("OFFICENEED05");
   assert.equal(r.status, "applied");
-  assert.deepEqual(realCart.codes, ["OFFICENEED20"]);
+  assert.deepEqual(realCart.codes, ["OFFICENEED05"]);
 });
 
 test("replace that Shopify rejects restores the previous code -- the shopper never ends up worse off", async () => {
-  setup([[V_PERFUME, 1]], ["OFFICENEED20"]);
+  setup([[V_PERFUME, 1]], ["OFFICENEED05"]);
   const r = await useCartStore.getState().replaceDiscountCode("OFFICENEED10"); // no bag in cart -> not applicable
   assert.equal(r.status, "not-applicable");
   assert.match(r.message, /previous discount was kept/);
-  assert.deepEqual(realCart.codes, ["OFFICENEED20"]);
-  assert.deepEqual(useCartStore.getState().discountCodes, [{ code: "OFFICENEED20", applicable: true }]);
+  assert.deepEqual(realCart.codes, ["OFFICENEED05"]);
+  assert.deepEqual(useCartStore.getState().discountCodes, [{ code: "OFFICENEED05", applicable: true }]);
 });
 
 test("combinable codes are added without a confirmation (nothing is replaced)", async () => {
@@ -202,10 +202,10 @@ test("combinable codes are added without a confirmation (nothing is replaced)", 
   assert.deepEqual(realCart.codes.sort(), ["FREESHIP", "OFFICENEED10"]);
 });
 
-test("one use per customer: a customer who already used OFFICENEED20 is told so, nothing is applied", async () => {
-  usedByCustomer.add("OFFICENEED20");
+test("one use per customer: a customer who already used OFFICENEED05 is told so, nothing is applied", async () => {
+  usedByCustomer.add("OFFICENEED05");
   setup([[V_PERFUME, 1]]);
-  const r = await useCartStore.getState().applyDiscountCodeChecked("OFFICENEED20");
+  const r = await useCartStore.getState().applyDiscountCodeChecked("OFFICENEED05");
   assert.equal(r.status, "not-applicable");
   assert.match(r.message, /already been used on your account/);
   assert.deepEqual(useCartStore.getState().discountCodes, []);
@@ -213,9 +213,9 @@ test("one use per customer: a customer who already used OFFICENEED20 is told so,
 
 test("a manual code that conflicts also goes through confirmation (no silent stacking)", async () => {
   setup([[V_BAG, 1], [V_PERFUME, 1]], ["OFFICENEED10"]);
-  const r = await useCartStore.getState().applyDiscountCodeChecked("  officeneed20 ");
+  const r = await useCartStore.getState().applyDiscountCodeChecked("  officeneed05 ");
   assert.equal(r.status, "conflict");
-  assert.equal(r.code, "OFFICENEED20");
+  assert.equal(r.code, "OFFICENEED05");
   assert.equal(calls.update, 0);
 });
 

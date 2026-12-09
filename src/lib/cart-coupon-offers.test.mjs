@@ -20,7 +20,7 @@ test("checking state (skeleton) until Shopify has answered for a promotion with 
 
 test("available with Shopify's eligible count in a mixed bag; nothing for items outside both lists", () => {
   const items = [item(BAG, ["bags"]), item(PAPER, ["office-stationary"])];
-  const v = buildOfferViews({ items, discountCodes: [], eligibility: { OFFICENEED10: { [BAG]: true }, OFFICENEED20: {} }, signedIn: false });
+  const v = buildOfferViews({ items, discountCodes: [], eligibility: { OFFICENEED10: { [BAG]: true }, OFFICENEED05: {} }, signedIn: false });
   assert.deepEqual(kinds(v), ["available:OFFICENEED10"]);
   assert.equal(v[0].eligibleLines, 1);
   assert.equal(v[0].totalLines, 2);
@@ -28,8 +28,8 @@ test("available with Shopify's eligible count in a mixed bag; nothing for items 
 
 test("applied uses only Shopify's per-line allocations, and comes first", () => {
   const items = [item(PERF, ["perfumes"]), item(BAG, ["bags"], { lineDiscounts: [{ code: "OFFICENEED10", amount: money(10) }] })];
-  const v = buildOfferViews({ items, discountCodes: [{ code: "OFFICENEED10", applicable: true }], eligibility: { OFFICENEED20: { [PERF]: true }, OFFICENEED10: { [BAG]: true } }, signedIn: false });
-  assert.deepEqual(kinds(v), ["applied:OFFICENEED10", "available:OFFICENEED20"]);
+  const v = buildOfferViews({ items, discountCodes: [{ code: "OFFICENEED10", applicable: true }], eligibility: { OFFICENEED05: { [PERF]: true }, OFFICENEED10: { [BAG]: true } }, signedIn: false });
+  assert.deepEqual(kinds(v), ["applied:OFFICENEED10", "available:OFFICENEED05"]);
   assert.equal(v[0].savings, 10);
   assert.equal(v[0].lines, 1);
 });
@@ -46,13 +46,13 @@ test("dormant when the code is on the bag but Shopify discounts nothing", () => 
   assert.deepEqual(kinds(v), ["dormant:OFFICENEED10"]);
 });
 
-test("M5: a signed-in customer Shopify declines for OFFICENEED20 sees 'not available on your account'", () => {
-  const v = buildOfferViews({ items: [item(PERF, ["perfumes"])], discountCodes: [], eligibility: { OFFICENEED20: { [PERF]: false }, OFFICENEED10: {} }, signedIn: true });
-  assert.deepEqual(kinds(v), ["unavailable-for-account:OFFICENEED20"]);
+test("M5: a signed-in customer Shopify declines for OFFICENEED05 sees 'not available on your account'", () => {
+  const v = buildOfferViews({ items: [item(PERF, ["perfumes"])], discountCodes: [], eligibility: { OFFICENEED05: { [PERF]: false }, OFFICENEED10: {} }, signedIn: true });
+  assert.deepEqual(kinds(v), ["unavailable-for-account:OFFICENEED05"]);
 });
 
 test("M5: no such message for guests, for codes without a one-use limit, or when collections aren't known locally", () => {
-  const declined = { OFFICENEED20: { [PERF]: false }, OFFICENEED10: { [BAG]: false } };
+  const declined = { OFFICENEED05: { [PERF]: false }, OFFICENEED10: { [BAG]: false } };
   assert.deepEqual(buildOfferViews({ items: [item(PERF, ["perfumes"])], discountCodes: [], eligibility: declined, signedIn: false }), []);
   assert.deepEqual(buildOfferViews({ items: [item(BAG, ["bags"])], discountCodes: [], eligibility: declined, signedIn: true }), []);
   assert.deepEqual(buildOfferViews({ items: [item(PERF, null)], discountCodes: [], eligibility: declined, signedIn: true }), []);
@@ -68,6 +68,6 @@ import { sameCodes } from "../components/officeneed/DiscountConflictDialog.tsx";
 test("sameCodes detects a changed set of bag codes (case-insensitive, order-free)", () => {
   assert.equal(sameCodes(["OFFICENEED10"], ["officeneed10"]), true);
   assert.equal(sameCodes(["A", "B"], ["B", "A"]), true);
-  assert.equal(sameCodes(["OFFICENEED10"], ["OFFICENEED20"]), false);
+  assert.equal(sameCodes(["OFFICENEED10"], ["OFFICENEED05"]), false);
   assert.equal(sameCodes([], ["OFFICENEED10"]), false);
 });
