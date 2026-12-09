@@ -180,3 +180,30 @@ test("M4: concurrent identical savings requests share one Shopify preview", asyn
   assert.deepEqual(x, y);
   assert.equal(f.calls.length, 1);
 });
+
+import { couponUnitPrices, formatUnitPrice } from "./coupon-preview.ts";
+
+test("unit prices come from Shopify's line totals divided by quantity", () => {
+  // ₹649 x 15 with 10% off: Shopify's totals 9,735 -> 8,761.50.
+  assert.deepEqual(couponUnitPrices({ quantity: 15, originalTotal: 9735, discountedTotal: 8761.5 }), { originalUnit: 649, discountedUnit: 584.1 });
+  assert.deepEqual(couponUnitPrices({ quantity: 1, originalTotal: 649, discountedTotal: 519.2 }), { originalUnit: 649, discountedUnit: 519.2 });
+});
+
+test("unit x quantity reconciles with the discounted total within rounding", () => {
+  for (const [q, orig, disc] of [[7, 4543, 4088.7], [3, 1000, 900], [11, 6589, 5271.2], [25, 10475, 9427.5]]) {
+    const u = couponUnitPrices({ quantity: q, originalTotal: orig, discountedTotal: disc });
+    assert.ok(Math.abs(u.discountedUnit * q - disc) <= 0.005 * q + 1e-9, `qty ${q}`);
+    assert.ok(Math.abs(u.originalUnit * q - orig) <= 0.005 * q + 1e-9, `qty ${q}`);
+  }
+});
+
+test("invalid inputs give no unit prices", () => {
+  assert.equal(couponUnitPrices({ quantity: 0, originalTotal: 100, discountedTotal: 90 }), null);
+  assert.equal(couponUnitPrices({ quantity: 2, originalTotal: NaN, discountedTotal: 90 }), null);
+});
+
+test("unit prices always show two decimals", () => {
+  assert.equal(formatUnitPrice(649, "INR"), "₹649.00");
+  assert.equal(formatUnitPrice(584.1, "INR"), "₹584.10");
+  assert.equal(formatUnitPrice(12345.5, "INR"), "₹12,345.50");
+});

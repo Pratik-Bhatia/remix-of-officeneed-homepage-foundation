@@ -65,6 +65,43 @@ export function interpretPreviewCart(payload: PreviewCartPayload | null | undefi
   };
 }
 
+/**
+ * Per-item prices for an applied PDP coupon, derived from Shopify's own line
+ * totals (never from the advertised percentage): the line total divided by
+ * the quantity, rounded to the paisa. Shopify discounts the whole line, so
+ * unit x quantity can differ from the line total by legitimate rounding
+ * (at most half a paisa per item); the line totals stay the source of truth.
+ */
+export function couponUnitPrices(preview: { quantity: number; originalTotal: number; discountedTotal: number }): {
+  originalUnit: number;
+  discountedUnit: number;
+} | null {
+  const { quantity, originalTotal, discountedTotal } = preview;
+  if (!(quantity > 0) || !Number.isFinite(originalTotal) || !Number.isFinite(discountedTotal)) return null;
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  return { originalUnit: round2(originalTotal / quantity), discountedUnit: round2(discountedTotal / quantity) };
+}
+
+/** A unit price with exactly two decimals (₹649.00, ₹584.10), so original and discounted read alike. */
+const unitPriceFormatters = new Map<string, Intl.NumberFormat>();
+export function formatUnitPrice(amount: number, currencyCode: string): string {
+  let f = unitPriceFormatters.get(currencyCode);
+  if (!f) {
+    try {
+      f = new Intl.NumberFormat(currencyCode === "INR" ? "en-IN" : undefined, {
+        style: "currency",
+        currency: currencyCode,
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      });
+    } catch {
+      return `${currencyCode} ${amount.toFixed(2)}`;
+    }
+    unitPriceFormatters.set(currencyCode, f);
+  }
+  return f.format(amount);
+}
+
 // ---------------------------------------------------------------------------
 // Whole-cart / multi-line previews (cart coupon offer)
 // ---------------------------------------------------------------------------

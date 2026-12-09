@@ -8,7 +8,8 @@ import { Minus, Plus, ChevronLeft, ChevronRight, Loader2, ZoomIn, X, ShieldCheck
 import { Navbar } from "@/components/officeneed/Navbar";
 import { Footer } from "@/components/officeneed/Footer";
 import { ProductCard } from "@/components/officeneed/ProductCard";
-import { ProductCouponOffer } from "@/components/officeneed/ProductCouponOffer";
+import { ProductCouponOffer, type CouponPriceState } from "@/components/officeneed/ProductCouponOffer";
+import { formatUnitPrice } from "@/lib/coupon-preview";
 import { PriceTaxNote } from "@/components/officeneed/PriceTaxNote";
 import { productDisplayTitle } from "@/lib/product-title";
 import { AuthenticityBadge } from "@/components/officeneed/AuthenticityBadge";
@@ -1077,6 +1078,25 @@ function ProductDetail() {
     <span className="inline-block h-[1em] w-20 animate-pulse rounded bg-muted align-middle" aria-hidden />
   );
   const showCompareAt = !pricePending && getDiscount(unitAmount, compareAmount) !== null;
+  // Per-item price after an applied PDP coupon (Shopify's discounted line
+  // total / quantity, reported by ProductCouponOffer). Display only: cart and
+  // checkout prices still come from Shopify's own cart.
+  const [couponPrice, setCouponPrice] = useState<CouponPriceState>({ status: "none" });
+  const couponApplied = !pricePending && couponPrice.status === "applied" ? couponPrice : null;
+  const couponUpdating = !pricePending && couponPrice.status === "updating" && hasNumericPrice;
+  /** Compact price for the sticky bars: the discounted per-item price when a coupon is applied. */
+  const stickyPrice = pricePending
+    ? priceSkeleton
+    : couponApplied
+      ? (
+          <>
+            {formatUnitPrice(couponApplied.discountedUnit, couponApplied.currencyCode)}
+            <span className="ml-1.5 text-xs font-normal text-muted-foreground line-through">
+              {formatUnitPrice(couponApplied.originalUnit, couponApplied.currencyCode)}
+            </span>
+          </>
+        )
+      : displayPrice;
 
   const availabilityLabel = selectedVariant
     ? selectedVariant.availableForSale
@@ -1376,6 +1396,21 @@ function ProductDetail() {
                 {/* Price and SKU row */}
                 <div>
                   <div className="flex items-center justify-between gap-3">
+                    {couponApplied || couponUpdating ? (
+                      // Coupon applied: the original per-item price struck
+                      // through, then the per-item price after the coupon.
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 min-w-0" data-coupon-unit-price>
+                        <p className="text-sm tabular-nums text-muted-foreground line-through">
+                          {couponApplied
+                            ? formatUnitPrice(couponApplied.originalUnit, couponApplied.currencyCode)
+                            : formatUnitPrice(unitAmount, currency)}
+                        </p>
+                        <p className="text-2xl font-semibold tabular-nums text-foreground tracking-tight">
+                          {couponApplied ? formatUnitPrice(couponApplied.discountedUnit, couponApplied.currencyCode) : priceSkeleton}
+                          <span className="ml-1 text-sm font-medium tracking-normal text-muted-foreground">/ item</span>
+                        </p>
+                      </div>
+                    ) : (
                     <div className="flex flex-wrap items-baseline gap-3 min-w-0">
                       <p className="text-2xl font-semibold tabular-nums text-foreground tracking-tight">
                         {pricePending
@@ -1391,6 +1426,7 @@ function ProductDetail() {
                       ) : null}
                       {!pricePending ? <DiscountBadge price={unitAmount} compareAtPrice={compareAmount} /> : null}
                     </div>
+                    )}
                     {/* Stock indicator on the price row: compact on mobile,
                         full "Ready to dispatch" text on sm+. */}
                     <div className="sm:hidden shrink-0">{renderStockStatus(true)}</div>
@@ -1402,7 +1438,7 @@ function ProductDetail() {
 
                 {/* Category coupon offer (Fragrance / Corporate Gifting only);
                     product-level eligibility, so it does not depend on the variant. */}
-                <ProductCouponOffer collectionHandles={product.collectionHandles} variantId={selectedVariant?.id} quantity={quantity} />
+                <ProductCouponOffer collectionHandles={product.collectionHandles} variantId={selectedVariant?.id} quantity={quantity} onPriceStateChange={setCouponPrice} />
 
                 {/* Variant choice */}
                 {hasVariantChoice ? (
@@ -1768,7 +1804,7 @@ function ProductDetail() {
               <img src={shopifyImageUrl(activeMedia?.url ?? product.images[0], 100)} loading="lazy" onError={hideBrokenImage} className="size-12 shrink-0 rounded-md object-contain bg-secondary/30 border border-border p-0.5" alt="" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium truncate text-foreground">{productDisplayTitle(product)}</p>
-                <p className="text-sm font-medium text-muted-foreground">{pricePending ? priceSkeleton : displayPrice}</p>
+                <p className="text-sm font-medium tabular-nums text-muted-foreground">{stickyPrice}</p>
               </div>
             </div>
             <div className="flex items-center gap-3 shrink-0">
@@ -1829,7 +1865,7 @@ function ProductDetail() {
               <div className="min-w-0 flex-1 pt-0.5">
                 <p className="text-[13px] font-medium leading-snug text-foreground line-clamp-2">{productDisplayTitle(product)}</p>
                 <p className="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
-                  {pricePending ? priceSkeleton : displayPrice}
+                  {stickyPrice}
                 </p>
               </div>
             </div>

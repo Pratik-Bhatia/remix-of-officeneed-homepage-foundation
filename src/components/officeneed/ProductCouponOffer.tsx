@@ -3,11 +3,24 @@ import { couponApplyButtonClass } from "@/components/officeneed/coupon-apply-but
 import { Check, Loader2 } from "lucide-react";
 import { getPromotionForProduct } from "@/config/promotions";
 import { formatMoney } from "@/lib/shopify";
-import type { CouponPreview } from "@/lib/coupon-preview";
+import { couponUnitPrices, type CouponPreview } from "@/lib/coupon-preview";
 import { previewCouponForLine, useCartStore } from "@/stores/cartStore";
 import { useCouponStore } from "@/stores/couponStore";
 
 type Phase = "idle" | "loading" | "applied" | "not-applicable" | "error";
+
+/**
+ * What the PDP's main price should show for the applied coupon:
+ *  - none: no coupon in effect -- the normal price presentation.
+ *  - updating: a coupon is selected but Shopify is (re)checking it for the
+ *    current variant/quantity -- don't show a stale per-item price.
+ *  - applied: Shopify's discounted line total for exactly this variant and
+ *    quantity, as per-item prices (see couponUnitPrices).
+ */
+export type CouponPriceState =
+  | { status: "none" }
+  | { status: "updating" }
+  | { status: "applied"; code: string; currencyCode: string; quantity: number; originalUnit: number; discountedUnit: number };
 
 /**
  * PDP "Apply Code" for a campaign code. Clicking asks Shopify (a throwaway
@@ -26,10 +39,13 @@ export function ProductCouponOffer({
   collectionHandles,
   variantId,
   quantity,
+  onPriceStateChange,
 }: {
   collectionHandles: string[] | undefined;
   variantId: string | undefined;
   quantity: number;
+  /** Reports the per-item coupon price for the PDP's main price display. */
+  onPriceStateChange?: (state: CouponPriceState) => void;
 }) {
   const promo = getPromotionForProduct(collectionHandles);
   const selected = useCouponStore((s) => !!promo && s.selectedCode === promo.code);
@@ -44,6 +60,8 @@ export function ProductCouponOffer({
 
   const [phase, setPhase] = useState<Phase>("idle");
   const [preview, setPreview] = useState<CouponPreview | null>(null);
+  // The (variant, quantity, code) the current preview was calculated for.
+  const [previewKey, setPreviewKey] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   // De-duplication + stale-response guards: one request per (variant, qty, code),
   // and only the latest request is allowed to update the UI.
@@ -57,6 +75,7 @@ export function ProductCouponOffer({
     if (!promo || !variantId || !key) return null;
     if (inflightKey.current === key) return null; // identical request already running
     inflightKey.current = key;
+    const requestKey = key;
     const mine = ++seq.current;
     setPhase("loading");
     setNote(null);
@@ -64,6 +83,7 @@ export function ProductCouponOffer({
     if (inflightKey.current === key) inflightKey.current = null;
     if (mine !== seq.current) return null; // a newer request superseded this one
     setPreview(result);
+    setPreviewKey(requestKey);
     if (result.status === "applied") {
       verifiedKey.current = key;
       setPhase("applied");
@@ -105,6 +125,7 @@ export function ProductCouponOffer({
     clearCoupon();
     verifiedKey.current = null;
     setPreview(null);
+    setPreviewKey(null);
     setNote(null);
     setPhase("idle");
     if (bagHasCode) await removeDiscountCode(promo.code);
@@ -119,10 +140,34 @@ export function ProductCouponOffer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, key]);
 
-  if (!promo) return null;
+  // After a quantity/variant change the last result belongs to the previous
+  // selection until Shopify answers again: treat it as still applying, never
+  // as current (no stale totals here, no stale per-item price on the PDP).
+  const stale = selected && phase === "applied" && previewKey !== key;
+  const busy = phase === "loading" || stale;
+  const applied = phase === "applied" && !stale && preview?.status === "applied";
 
-  const busy = phase === "loading";
-  const applied = phase === "applied" && preview?.status === "applied";
+  const priceState: CouponPriceState =
+    applied && preview?.status === "applied"
+      ? (() => {
+          const units = couponUnitPrices(preview);
+          return units
+            ? { status: "applied", code: preview.code, currencyCode: preview.currencyCode, quantity: preview.quantity, ...units }
+            : { status: "none" };
+        })()
+      : selected && (busy || phase === "idle")
+        ? { status: "updating" }
+        : { status: "none" };
+  const priceStateKey = JSON.stringify(priceState);
+  useEffect(() => {
+    onPriceStateChange?.(priceState);
+    // priceStateKey captures every field of priceState.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [priceStateKey, onPriceStateChange]);
+  // Back to the normal price when this offer unmounts (e.g. another product).
+  useEffect(() => () => onPriceStateChange?.({ status: "none" }), [onPriceStateChange]);
+
+  if (!promo) return null;
   const eligible = `Eligible ${promo.eligibleLabel} only.`;
 
   return (
