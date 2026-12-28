@@ -21,5 +21,5 @@
 - [x] Run focused tests (71), existing full suite (532), type checks, clean independent review, production build, basic security scan, and unsigned desktop/mobile checks.
 - [ ] Verify two real Shopify shoppers and authenticated admin file retrieval — needs valid account sessions; no accounts created.
 - [ ] Confirm real staff notification inbox delivery — no live application submitted or email sent during tests.
-- [ ] Deep security scan result — background scan requested; report when completed.
+- [ ] Fresh deep security scan — platform declined to rerun, citing the earlier scan; latest implementation has a clean independent code review but no fresh deep scan.
 - [ ] Revoke legacy emailed storage links before their original expiry — requires approval to rotate/remove referenced files; settled records were left untouched.
