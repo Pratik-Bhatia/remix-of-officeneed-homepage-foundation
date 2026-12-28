@@ -31,8 +31,10 @@ import { Route as AccountIndexRouteImport } from './routes/account.index'
 import { Route as AccountOrdersRouteImport } from './routes/account.orders'
 import { Route as AccountProfileRouteImport } from './routes/account.profile'
 import { Route as AccountSavesRouteImport } from './routes/account.saves'
+import { Route as AdminFilesRouteImport } from './routes/admin/files'
 import { Route as AdminQuotesRouteImport } from './routes/admin/quotes'
 import { Route as AdminReviewsRouteImport } from './routes/admin/reviews'
+import { Route as ApiReviewPhotoRouteImport } from './routes/api/review-photo'
 import { Route as BlogSlugRouteImport } from './routes/blog.$slug'
 import { Route as ProductsIndexRouteImport } from './routes/products.index'
 import { Route as ProductsSlugRouteImport } from './routes/products.$slug'
@@ -149,6 +151,11 @@ const AccountSavesRoute = AccountSavesRouteImport.update({
   path: '/saves',
   getParentRoute: () => AccountRoute,
 } as any)
+const AdminFilesRoute = AdminFilesRouteImport.update({
+  id: '/admin/files',
+  path: '/admin/files',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminQuotesRoute = AdminQuotesRouteImport.update({
   id: '/admin/quotes',
   path: '/admin/quotes',
@@ -157,6 +164,11 @@ const AdminQuotesRoute = AdminQuotesRouteImport.update({
 const AdminReviewsRoute = AdminReviewsRouteImport.update({
   id: '/admin/reviews',
   path: '/admin/reviews',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiReviewPhotoRoute = ApiReviewPhotoRouteImport.update({
+  id: '/api/review-photo',
+  path: '/api/review-photo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BlogSlugRoute = BlogSlugRouteImport.update({
@@ -207,8 +219,10 @@ export interface FileRoutesByFullPath {
   '/account/orders': typeof AccountOrdersRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/saves': typeof AccountSavesRoute
+  '/admin/files': typeof AdminFilesRoute
   '/admin/quotes': typeof AdminQuotesRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/api/review-photo': typeof ApiReviewPhotoRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
   '/shop/$handle': typeof ShopHandleRoute
@@ -237,8 +251,10 @@ export interface FileRoutesByTo {
   '/account/orders': typeof AccountOrdersRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/saves': typeof AccountSavesRoute
+  '/admin/files': typeof AdminFilesRoute
   '/admin/quotes': typeof AdminQuotesRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/api/review-photo': typeof ApiReviewPhotoRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
   '/shop/$handle': typeof ShopHandleRoute
@@ -269,8 +285,10 @@ export interface FileRoutesById {
   '/account/orders': typeof AccountOrdersRoute
   '/account/profile': typeof AccountProfileRoute
   '/account/saves': typeof AccountSavesRoute
+  '/admin/files': typeof AdminFilesRoute
   '/admin/quotes': typeof AdminQuotesRoute
   '/admin/reviews': typeof AdminReviewsRoute
+  '/api/review-photo': typeof ApiReviewPhotoRoute
   '/blog/$slug': typeof BlogSlugRoute
   '/products/$slug': typeof ProductsSlugRoute
   '/shop/$handle': typeof ShopHandleRoute
@@ -302,8 +320,10 @@ export interface FileRouteTypes {
     | '/account/orders'
     | '/account/profile'
     | '/account/saves'
+    | '/admin/files'
     | '/admin/quotes'
     | '/admin/reviews'
+    | '/api/review-photo'
     | '/blog/$slug'
     | '/products/$slug'
     | '/shop/$handle'
@@ -332,8 +352,10 @@ export interface FileRouteTypes {
     | '/account/orders'
     | '/account/profile'
     | '/account/saves'
+    | '/admin/files'
     | '/admin/quotes'
     | '/admin/reviews'
+    | '/api/review-photo'
     | '/blog/$slug'
     | '/products/$slug'
     | '/shop/$handle'
@@ -363,8 +385,10 @@ export interface FileRouteTypes {
     | '/account/orders'
     | '/account/profile'
     | '/account/saves'
+    | '/admin/files'
     | '/admin/quotes'
     | '/admin/reviews'
+    | '/api/review-photo'
     | '/blog/$slug'
     | '/products/$slug'
     | '/shop/$handle'
@@ -392,8 +416,10 @@ export interface RootRouteChildren {
   ShippingDeliveryRoute: typeof ShippingDeliveryRoute
   SitemapDotxmlRoute: typeof SitemapDotxmlRoute
   TermsAndConditionsRoute: typeof TermsAndConditionsRoute
+  AdminFilesRoute: typeof AdminFilesRoute
   AdminQuotesRoute: typeof AdminQuotesRoute
   AdminReviewsRoute: typeof AdminReviewsRoute
+  ApiReviewPhotoRoute: typeof ApiReviewPhotoRoute
   ProductsSlugRoute: typeof ProductsSlugRoute
   ShopHandleRoute: typeof ShopHandleRoute
   ProductsIndexRoute: typeof ProductsIndexRoute
@@ -556,6 +582,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AccountSavesRouteImport
       parentRoute: typeof AccountRoute
     }
+    '/admin/files': {
+      id: '/admin/files'
+      path: '/admin/files'
+      fullPath: '/admin/files'
+      preLoaderRoute: typeof AdminFilesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/quotes': {
       id: '/admin/quotes'
       path: '/admin/quotes'
@@ -568,6 +601,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/reviews'
       fullPath: '/admin/reviews'
       preLoaderRoute: typeof AdminReviewsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/review-photo': {
+      id: '/api/review-photo'
+      path: '/api/review-photo'
+      fullPath: '/api/review-photo'
+      preLoaderRoute: typeof ApiReviewPhotoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/blog/$slug': {
@@ -654,8 +694,10 @@ const rootRouteChildren: RootRouteChildren = {
   ShippingDeliveryRoute: ShippingDeliveryRoute,
   SitemapDotxmlRoute: SitemapDotxmlRoute,
   TermsAndConditionsRoute: TermsAndConditionsRoute,
+  AdminFilesRoute: AdminFilesRoute,
   AdminQuotesRoute: AdminQuotesRoute,
   AdminReviewsRoute: AdminReviewsRoute,
+  ApiReviewPhotoRoute: ApiReviewPhotoRoute,
   ProductsSlugRoute: ProductsSlugRoute,
   ShopHandleRoute: ShopHandleRoute,
   ProductsIndexRoute: ProductsIndexRoute,

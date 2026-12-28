@@ -71,6 +71,7 @@ export async function sendInternalHtmlEmail(
   subject: string,
   html: string,
   attachments?: EmailAttachment[],
+  options?: { to: string; idempotencyKey: string },
 ): Promise<boolean> {
   const resend = getResendClient();
   if (!resend) return false;
@@ -83,11 +84,11 @@ export async function sendInternalHtmlEmail(
   }
   const { data, error } = await resend.emails.send({
     from: getEmailFrom(),
-    to: getInternalEmail(),
+    to: options?.to ?? getInternalEmail(),
     subject,
     html,
     ...(resendAttachments ? { attachments: resendAttachments } : {}),
-  });
+  }, options ? { idempotencyKey: options.idempotencyKey } : undefined);
   if (error) {
     console.error("[EmailService] Internal html email error:", error);
     return false;
@@ -242,7 +243,7 @@ export async function sendInternalNotificationEmail(params: {
               : "No files uploaded."
           }</p>
 
-          <p><em>${params.pdfBuffer ? "The complete enquiry PDF (including product breakdown) is attached to this email." : "The enquiry PDF could not be generated; details are listed above."}</em></p>
+          <p><em>Customer files and the enquiry PDF are available only after signing in to the admin files page.</em></p>
         </div>
       `,
       ...(() => {
@@ -263,4 +264,20 @@ export async function sendInternalNotificationEmail(params: {
     console.error("[EmailService] Internal email exception:", err);
     return false;
   }
+}
+
+/** Uses the existing sender; intake failure and email failure stay separate. */
+export async function sendBusinessApplicationNotification(application: {
+  companyName: string; gstNumber: string; customerId: string; contactName?: string; phone?: string;
+  address?: { addressLine1: string; addressLine2?: string; city: string; state: string; pin: string; country: string };
+}): Promise<boolean> {
+  const html = `<h2>New business application — pending approval</h2>
+    <p>Company: ${esc(application.companyName)}</p><p>GSTIN: ${esc(application.gstNumber)}</p>
+    <p>Shopify customer: ${esc(application.customerId)}</p><p>Contact: ${esc(application.contactName)}</p>
+    <p>Phone: ${esc(application.phone)}</p>
+    ${application.address ? `<p>Address: ${esc(Object.values(application.address).join(", "))}</p>` : ""}
+    <p>Review this application before creating a company in Shopify. Applying grants no business access.</p>`;
+  return sendInternalHtmlEmail("New business application — pending approval", html, undefined, {
+    to: "marketing@officeneed.in", idempotencyKey: `business-application-${application.customerId.replace(/[^a-zA-Z0-9-]/g, "-")}`,
+  });
 }

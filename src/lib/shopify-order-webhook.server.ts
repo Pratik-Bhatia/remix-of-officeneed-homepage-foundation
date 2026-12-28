@@ -368,7 +368,6 @@ async function processOrderPaid(payload: ShopifyOrderWebhookPayload): Promise<vo
               // directly in the PDF (see pdf-generator.ts's "Original
               // Uploaded Logo" section), never the composited product
               // preview above.
-              fileUrl: record.logo_url ?? undefined,
               positionX: record.logo_position_x ?? undefined,
               positionY: record.logo_position_y ?? undefined,
               widthMm: record.logo_width_mm ?? undefined,
@@ -399,25 +398,28 @@ async function processOrderPaid(payload: ShopifyOrderWebhookPayload): Promise<vo
       <p><strong>Amount Paid:</strong> ${escapeHtml(formatAmount(payload.total_price, payload.currency))}</p>
       ${record?.logo_filename
         ? `<p><strong>Logo:</strong> ${escapeHtml(record.logo_filename)}${record.logo_width_mm && record.logo_height_mm ? ` (${record.logo_width_mm.toFixed(1)} x ${record.logo_height_mm.toFixed(1)} mm)` : ""}</p>
-           ${record.logo_url
-             ? `<h3>Attached Logo</h3><p><img src="${escapeHtml(record.logo_url)}" alt="Logo" style="max-width: 300px; max-height: 300px; border: 1px solid #ccc; background-color: #f9f9f9; padding: 10px;" /></p><p><a href="${escapeHtml(record.logo_url)}" target="_blank">Download Original Logo</a></p>`
-             : ""}`
+           <p>Artwork is available only through the admin files page.</p>`
         : ""}
       ${record?.printing_method ? `<p><strong>Printing Method:</strong> ${escapeHtml(record.printing_method)}</p>` : ""}
-      <p><em>Internal order record attached as a PDF. This is not the customer's invoice -- it is sent to the Officeneed team only.</em></p>
+      <p><em>The internal order PDF is available after signing in to the admin files page. This is not the customer's invoice.</em></p>
     `;
+
+    const pdfPath = `order-documents/${orderId}/order.pdf`;
+    const { error: pdfUploadError } = await client!.storage.from("corporate-quote-assets").upload(pdfPath, pdfBuffer, { contentType: "application/pdf", upsert: true });
+    if (pdfUploadError) throw new Error("Could not store private paid-order PDF.");
+    const { error: pdfRecordError } = await client!.from("paid_order_internal_pdf_log").update({ request_pdf_path: pdfPath }).eq("shopify_order_id", orderId);
+    if (pdfRecordError) throw new Error("Could not record private paid-order PDF.");
 
     const sent = await sendInternalHtmlEmail(
       `Paid Online Order: ${orderNumber} — ${productName}`,
       html,
-      [{ filename: `Officeneed-Order-${orderNumber}.pdf`, content: pdfBuffer }],
     );
 
     if (!sent) throw new Error("sendInternalHtmlEmail returned false (email not configured or send failed).");
 
     await markOrderStatus(client, orderId, "sent");
     if (record) await markCustomizationRecordFulfilled(client, record.id, orderId);
-    console.log(`[shopify-order-webhook] order ${orderNumber}: internal PDF generated and emailed.`);
+    console.log(`[shopify-order-webhook] order ${orderNumber}: private internal PDF stored; notification accepted.`);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(`[shopify-order-webhook] order ${orderNumber}: processing failed -- `, err);

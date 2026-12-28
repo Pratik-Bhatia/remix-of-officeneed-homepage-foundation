@@ -172,7 +172,7 @@ function fakeReadClient({ reviews, images, signFails = false }) {
 }
 const img = (review_id, position) => ({ review_id, position, product_handle: "pen", full_path: `${review_id}/${position}-full.webp`, thumb_path: `${review_id}/${position}-thumb.webp`, width: 1200, height: 900 });
 
-test("only APPROVED reviews' photos are signed and returned, grouped and in upload order", async () => {
+test("only APPROVED reviews' photos return revocation-aware URLs, grouped and in upload order", async () => {
   const client = fakeReadClient({
     reviews: [
       { id: "ok-1", product_handle: "pen", status: "approved" },
@@ -183,17 +183,17 @@ test("only APPROVED reviews' photos are signed and returned, grouped and in uplo
   });
   const res = await getApprovedReviewPhotosCore("pen", client);
   assert.deepEqual(Object.keys(res), ["ok-1"]);
-  assert.deepEqual(res["ok-1"].map((p) => p.thumbUrl), ["https://signed/ok-1/0-thumb.webp", "https://signed/ok-1/1-thumb.webp"]);
-  assert.equal(res["ok-1"][0].fullUrl, "https://signed/ok-1/0-full.webp");
-  assert.ok(client.signedPaths.every((p) => p.startsWith("ok-1/")), "a pending review's files are never even signed");
+  assert.deepEqual(res["ok-1"].map((p) => p.thumbUrl), ["/api/review-photo?review=ok-1&position=0&kind=thumb", "/api/review-photo?review=ok-1&position=1&kind=thumb"]);
+  assert.equal(res["ok-1"][0].fullUrl, "/api/review-photo?review=ok-1&position=0&kind=full");
+  assert.deepEqual(client.signedPaths, [], "no public storage links are issued");
 });
 
-test("no approved reviews, or a signing failure, means no photos (never an error)", async () => {
+test("no approved reviews means no photos; the proxy does not require storage signing", async () => {
   const none = fakeReadClient({ reviews: [{ id: "wait-1", product_handle: "pen", status: "pending" }], images: [img("wait-1", 0)] });
   assert.deepEqual(await getApprovedReviewPhotosCore("pen", none), {});
   assert.deepEqual(none.signedPaths, []);
   const failing = fakeReadClient({ reviews: [{ id: "ok-1", product_handle: "pen", status: "approved" }], images: [img("ok-1", 0)], signFails: true });
-  assert.deepEqual(await getApprovedReviewPhotosCore("pen", failing), {});
+  assert.ok((await getApprovedReviewPhotosCore("pen", failing))["ok-1"].length);
 });
 
 test("server rejects a full image over 1600x1600 by its real pixel size; exactly 1600 is accepted", async () => {

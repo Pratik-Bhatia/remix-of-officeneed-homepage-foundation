@@ -57,6 +57,7 @@ function seedCustomizationRecord(overrides = {}) {
 
 function makeFakeClient() {
   return {
+    storage: { from: () => ({ upload: async () => ({ error: null }) }) },
     from(table) {
       assert.ok(
         table === "paid_order_internal_pdf_log" || table === "buy_now_customization_records",
@@ -331,21 +332,22 @@ test("a Buy Now order referencing a real saved customization record produces a P
 // These tests prove the original file's own URL now reaches both outputs,
 // distinct from (and alongside) the rendered product preview.
 
-test("the PDF's logo.fileUrl is the record's actual logo_url -- the ORIGINAL file link, never the composited product preview", async () => {
+test("the private paid-order PDF contains no downloadable artwork link", async () => {
   lastPdfData = null;
   const recordId = seedCustomizationRecord({ logo_url: "https://assets.example.com/buy-now/original-acme-logo.png", preview_image_url: "https://assets.example.com/buy-now/product-mockup.png" });
   await postWebhook(baseOrderPayload({ id: 999030, line_items: [lineItemWithRecord(recordId)] }));
-  assert.equal(lastPdfData.logo.fileUrl, "https://assets.example.com/buy-now/original-acme-logo.png");
+  assert.equal(lastPdfData.logo.fileUrl, undefined);
   assert.notEqual(lastPdfData.logo.fileUrl, lastPdfData.previewImageDataUrl, "the original logo link and the product mockup preview must be two distinct things, never substituted for each other");
 });
 
-test("the internal email includes a working 'Download Original Logo' link to the record's logo_url, mirroring the Request a Quote email format", async () => {
+test("paid-order emails contain no artwork or file links and the PDF stays private", async () => {
   lastEmailHtml = null;
   const recordId = seedCustomizationRecord({ logo_url: "https://assets.example.com/buy-now/original-acme-logo.png" });
-  await postWebhook(baseOrderPayload({ id: 999031, line_items: [lineItemWithRecord(recordId)] }));
-  assert.ok(lastEmailHtml.includes('href="https://assets.example.com/buy-now/original-acme-logo.png"'), "email must contain a real href to the original logo file");
-  assert.ok(lastEmailHtml.includes("Download Original Logo"), "email must use the same 'Download Original Logo' label the quote flow's email uses");
-  assert.ok(lastEmailHtml.includes('src="https://assets.example.com/buy-now/original-acme-logo.png"'), "email must also show the logo thumbnail, same as the quote flow's email");
+  const res = await postWebhook(baseOrderPayload({ id: 999031, line_items: [lineItemWithRecord(recordId)] }));
+  assert.equal(res.status, 200);
+  assert.ok(!lastEmailHtml.includes("https://assets.example.com"));
+  assert.ok(!lastEmailHtml.includes("<img"));
+  assert.ok(pdfLogRows.get("999031").request_pdf_path.endsWith("/order.pdf"));
 });
 
 test("a record with a logo filename but no saved logo_url degrades gracefully -- plain text, no broken link, no crash", async () => {

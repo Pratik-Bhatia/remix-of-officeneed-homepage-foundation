@@ -207,9 +207,6 @@ export async function persistEnquiryAttachments(params: {
       });
       if (metaError) console.error("[OfficeNeed] attachment metadata insert failed", metaError);
 
-      let signedUrl: string | undefined;
-      const signed = await admin.storage.from(BUCKET).createSignedUrl(storagePath, 60 * 60 * 24 * 7);
-      if (signed.data?.signedUrl) signedUrl = signed.data.signedUrl;
 
       results.push({
         fileName: input.name,
@@ -219,7 +216,6 @@ export async function persistEnquiryAttachments(params: {
         isImage: sniffed !== null && sniffed !== undefined,
         bytes,
         ...(sniffed ? { imageFormat: sniffed } : {}),
-        ...(signedUrl ? { signedUrl } : {}),
         status: "stored",
       });
     } catch (err) {

@@ -12,16 +12,6 @@ function memoryStorage() {
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m };
 }
 
-// Fake findOrCreateShopifyCompany -- these tests are about the Supabase
-// retry/draft mechanics specifically, not Shopify company creation (see
-// b2b-company-setup.functions.test.mjs for that), so this always
-// succeeds deterministically with no real Admin API call.
-const fakeShopify = async (input) => ({
-  companyId: `gid://shopify/Company/${input.gstNumber}`,
-  companyLocationId: `gid://shopify/CompanyLocation/${input.gstNumber}`,
-  orderingOnlyRoleId: "gid://shopify/CompanyContactRole/1",
-});
-
 // Fake DB that honours upsert onConflict like Postgres does.
 function upsertingClient({ failTimes = 0 } = {}) {
   const rows = new Map();
@@ -63,7 +53,7 @@ test("application submission failure after customer creation reports 'failed', k
   const client = upsertingClient({ failTimes: 1 });
   let registerCalls = 0;
   const storage = memoryStorage();
-  const outcome = await submitBusinessApplication((d) => saveBusinessRegistrationRecord(d, CUSTOMER, client, fakeShopify), draft);
+  const outcome = await submitBusinessApplication((d) => saveBusinessRegistrationRecord(d, CUSTOMER, client), draft);
   assert.equal(outcome, "failed");
   saveApplicationDraft(CUSTOMER, draft, storage);
   assert.deepEqual(getApplicationDraft(CUSTOMER, storage), draft);
@@ -74,7 +64,7 @@ test("application submission failure after customer creation reports 'failed', k
 test("a retry after failure succeeds, stores one pending application, and clears the draft", async () => {
   const client = upsertingClient({ failTimes: 1 });
   const storage = memoryStorage();
-  const save = (d) => saveBusinessRegistrationRecord(d, CUSTOMER, client, fakeShopify);
+  const save = (d) => saveBusinessRegistrationRecord(d, CUSTOMER, client);
   assert.equal(await submitBusinessApplication(save, draft), "failed");
   saveApplicationDraft(CUSTOMER, draft, storage);
   assert.equal(await submitBusinessApplication(save, getApplicationDraft(CUSTOMER, storage)), "submitted");
@@ -86,7 +76,7 @@ test("a retry after failure succeeds, stores one pending application, and clears
 
 test("repeated retries never create duplicate applications for the same customer", async () => {
   const client = upsertingClient();
-  const save = (d) => saveBusinessRegistrationRecord(d, CUSTOMER, client, fakeShopify);
+  const save = (d) => saveBusinessRegistrationRecord(d, CUSTOMER, client);
   for (let i = 0; i < 5; i++) assert.equal(await submitBusinessApplication(save, draft), "submitted");
   assert.equal(client.rows.size, 1);
 });

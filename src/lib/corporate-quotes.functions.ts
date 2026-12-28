@@ -1,4 +1,4 @@
-import { signQuoteAsset } from "./quote-assets.server";
+import { privateQuoteAssetRef } from "./quote-assets.server";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getUploadClient } from "./attachments.server";
@@ -192,7 +192,7 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
               console.error(`Component preview upload failed (${comp.component}):`, error);
               continue;
             }
-            const signed = await signQuoteAsset(client, path);
+            const signed = privateQuoteAssetRef(path);
             if (signed) componentPreviewUrls.set(comp.component, signed);
           } catch (err) {
             console.error(`Component preview upload exception (${comp.component}):`, err);
@@ -268,17 +268,6 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
 
       const quoteId = dbData.id;
       const refNumber = `ON-${new Date().getFullYear()}-${quoteId.split('-')[0].toUpperCase()}`;
-
-      // 4. Generate public URLs for emails
-      let previewUrl = "";
-      if (previewPath) {
-        previewUrl = (await signQuoteAsset(client, previewPath)) ?? "";
-      }
-      
-      let logoUrl = "";
-      if (logoPath) {
-        logoUrl = (await signQuoteAsset(client, logoPath)) ?? "";
-      }
 
       // 5. Generate the quote PDF -- keeps every existing field (customer,
       // product, printing method, logo position/scale/rotation/flip) plus
@@ -365,37 +354,14 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
         console.error(`[QuotePDF] ${refNumber}: generation threw:`, pdfError);
         if (pdfError instanceof Error) console.error(pdfError.stack);
       }
-      const pdfAttachments = pdfBuffer
-        ? [{ filename: `Officeneed-Quote-${refNumber}.pdf`, content: pdfBuffer }]
-        : undefined;
-      console.log(`[QuotePDF] ${refNumber}: attachment object created=${Boolean(pdfAttachments)}`);
-
-      // Gift-set component breakdown, shared by both emails below: makes it
-      // explicit which items actually received the logo instead of leaving
-      // the team to infer it from coordinates (the whole point of this
-      // feature) -- each customized component's own captured preview is
-      // embedded from its uploaded Supabase URL, same pattern as the
-      // single-item Customization Preview above.
-      const giftSetComponentsHtml = data.giftSetCustomizations
-        ? `
-          <h3>Customization</h3>
-          ${data.giftSetCustomizations
-            .map((c) => {
-              const label = data.product.variant ? `${escapeHtml(c.component)} — ${escapeHtml(data.product.variant)}` : c.component;
-              if (!c.customized) {
-                return `<p>${escapeHtml(label)} → Not customized</p>`;
-              }
-              const url = componentPreviewUrls.get(c.component);
-              const sizeStr = c.widthMm && c.heightMm ? ` (${c.widthMm.toFixed(1)} × ${c.heightMm.toFixed(1)} mm)` : "";
-              const methodStr = c.printingMethod ? ` · ${escapeHtml(c.printingMethod)}` : "";
-              return `
-                <p><strong>${escapeHtml(label)} → Customized${sizeStr}${escapeHtml(methodStr)}</strong></p>
-                ${url ? `<img src="${escapeHtml(url)}" alt="${escapeHtml(c.component)} preview" style="max-width: 400px; width: 100%; border: 1px solid #eee; border-radius: 8px; margin-bottom: 12px;" />` : ""}
-              `;
-            })
-            .join("")}
-        `
-        : "";
+      if (pdfBuffer) {
+        const path = `documents/${quoteId}/quote.pdf`;
+        const { error: uploadError } = await client.storage.from("corporate-quote-assets").upload(path, pdfBuffer, { contentType: "application/pdf", upsert: true });
+        if (!uploadError) await client.from("corporate_quote_requests").update({ request_pdf_path: path }).eq("id", quoteId);
+        else console.error("[QuotePDF] private PDF storage failed", uploadError.message);
+      }
+      const giftSetComponentsHtml = data.giftSetCustomizations?.map((c) =>
+        `<p>${escapeHtml(c.component)}: ${c.customized ? "Customized" : "Not customized"}</p>`).join("") ?? "";
 
       // 6. Send Emails
       let internalEmailSent = false;
@@ -419,17 +385,13 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
           <p><strong>Required By:</strong> ${escapeHtml(data.deliveryDate || 'Not specified')}</p>
           <p><strong>Additional Notes:</strong> ${escapeHtml(data.requirements || 'None')}</p>
           
-          ${logoUrl ? `<h3>Attached Logo</h3><p><img src="${escapeHtml(logoUrl)}" alt="Logo" style="max-width: 300px; max-height: 300px; border: 1px solid #ccc; background-color: #f9f9f9; padding: 10px;" /></p><p><a href="${escapeHtml(logoUrl)}" target="_blank">Download Original Logo</a></p>` : '<p>No logo was attached.</p>'}
-          
-          ${previewUrl ? `<h3>Customization Preview</h3><img src="${escapeHtml(previewUrl)}" alt="Preview" style="max-width: 600px; width: 100%; border: 1px solid #eee; border-radius: 8px;" />` : '<p>No branding preview available.</p>'}
+          <p>Artwork and the request PDF are available only after signing in to the admin quotes page.</p>
           ${giftSetComponentsHtml}
-          ${pdfAttachments ? '<p><em>The complete quote request, including the customization preview, is attached as a PDF.</em></p>' : ''}
         `;
 
         internalEmailSent = await sendInternalHtmlEmail(
           `New Corporate Quote Request - ${escapeHtml(data.company)} - ${escapeHtml(data.product.name)}`,
-          internalHtml,
-          pdfAttachments
+          internalHtml
         );
 
         // Customer Confirmation
@@ -446,16 +408,13 @@ export const submitCorporateQuote = createServerFn({ method: "POST" })
           ${data.product.variant ? `<p><strong>Variant:</strong> ${escapeHtml(data.product.variant)}</p>` : ''}
           <p><strong>Quantity:</strong> ${escapeHtml(data.quantity)}</p>
           <p><strong>Printing Method:</strong> ${escapeHtml(data.printingMethod || "Standard")}</p>
-          ${previewUrl ? `<img src="${escapeHtml(previewUrl)}" alt="Preview" style="max-width: 400px; width: 100%; border: 1px solid #eee; border-radius: 8px; margin-top: 20px;" />` : ''}
           ${giftSetComponentsHtml}
-          ${pdfAttachments ? '<p style="margin-top: 16px;"><em>We\'ve attached a PDF summary of your request, including your customization preview, for your records.</em></p>' : ''}
         `;
 
         customerEmailSent = await sendCustomerHtmlEmail(
           data.email,
           `Quote Request Received: ${data.product.name}`,
-          customerHtml,
-          pdfAttachments
+          customerHtml
         );
       } catch (emailError) {
         console.error("Failed to send emails:", emailError);

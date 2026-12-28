@@ -99,9 +99,10 @@ function AdminReviewsPage() {
   const handleReject = async (id: string) => {
     try {
       setBusyId(id);
-      await rejectFn({ data: { id } });
+      const result = await rejectFn({ data: { id } });
       setReviews((prev) => prev.filter((r) => r.id !== id));
-      toast.success("Review rejected and removed.");
+      if (result.cleanupFailed) toast.warning("Review rejected. Photo access has stopped, but stored-file cleanup failed.");
+      else toast.success("Review rejected and removed.");
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to reject review.");
     } finally {

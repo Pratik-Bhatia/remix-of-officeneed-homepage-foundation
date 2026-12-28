@@ -78,6 +78,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           shopify_customer_id: string
+          staff_notified_at: string | null
           state: string | null
           status: string
           updated_at: string
@@ -100,6 +101,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           shopify_customer_id: string
+          staff_notified_at?: string | null
           state?: string | null
           status?: string
           updated_at?: string
@@ -121,6 +123,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           shopify_customer_id?: string
+          staff_notified_at?: string | null
           state?: string | null
           status?: string
           updated_at?: string
@@ -233,6 +236,7 @@ export type Database = {
           product_variant: string | null
           product_variant_id: string | null
           quantity: number
+          request_pdf_path: string | null
           required_delivery_date: string | null
           status: string
           updated_at: string
@@ -263,6 +267,7 @@ export type Database = {
           product_variant?: string | null
           product_variant_id?: string | null
           quantity: number
+          request_pdf_path?: string | null
           required_delivery_date?: string | null
           status?: string
           updated_at?: string
@@ -292,6 +297,7 @@ export type Database = {
           product_variant?: string | null
           product_variant_id?: string | null
           quantity?: number
+          request_pdf_path?: string | null
           required_delivery_date?: string | null
           status?: string
           updated_at?: string
@@ -570,6 +576,7 @@ export type Database = {
           created_at: string
           error_message: string | null
           id: string
+          request_pdf_path: string | null
           shopify_order_id: string
           shopify_order_number: string | null
           status: string
@@ -580,6 +587,7 @@ export type Database = {
           created_at?: string
           error_message?: string | null
           id?: string
+          request_pdf_path?: string | null
           shopify_order_id: string
           shopify_order_number?: string | null
           status?: string
@@ -589,6 +597,7 @@ export type Database = {
           created_at?: string
           error_message?: string | null
           id?: string
+          request_pdf_path?: string | null
           shopify_order_id?: string
           shopify_order_number?: string | null
           status?: string
@@ -611,6 +620,7 @@ export type Database = {
           product_name: string
           product_slug: string
           quantity: number | null
+          request_pdf_path: string | null
           status: string
         }
         ComputedFields: never
@@ -628,6 +638,7 @@ export type Database = {
           product_name: string
           product_slug: string
           quantity?: number | null
+          request_pdf_path?: string | null
           status?: string
         }
         Update: {
@@ -644,6 +655,7 @@ export type Database = {
           product_name?: string
           product_slug?: string
           quantity?: number | null
+          request_pdf_path?: string | null
           status?: string
         }
         Relationships: []

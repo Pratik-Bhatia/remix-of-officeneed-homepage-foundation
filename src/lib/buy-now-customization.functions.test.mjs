@@ -96,7 +96,7 @@ test("saves a full record with logo position/rotation/dimensions and returns the
   assert.equal(row.logo_rotation, 15);
   assert.equal(row.logo_flip_horizontal, true);
   assert.equal(row.logo_flip_vertical, false);
-  assert.match(row.logo_url, /^https:\/\/assets\.example\.com\/buy-now\//);
+  assert.match(row.logo_url, /^quote-asset:buy-now%2F/);
   assert.equal(row.status, "pending");
 });
 
@@ -116,7 +116,7 @@ test("a gift-set customization produces a customization_data breakdown with per-
   assert.equal(row.customization_data.length, 2);
   assert.equal(row.customization_data[0].component, "A5 Notebook Diary");
   assert.equal(row.customization_data[0].customized, true);
-  assert.match(row.customization_data[0].previewUrl, /^https:\/\/assets\.example\.com\//);
+  assert.match(row.customization_data[0].previewUrl, /^quote-asset:buy-now%2F/);
   assert.equal(row.customization_data[1].component, "Keychain");
   assert.equal(row.customization_data[1].customized, false);
 });

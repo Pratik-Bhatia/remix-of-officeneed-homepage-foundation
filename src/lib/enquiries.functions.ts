@@ -195,24 +195,6 @@ export const submitEnquiry = createServerFn({ method: "POST" })
       }
     }
 
-    const pdfAttachments = stored.map((a) => ({
-      fileName: a.fileName,
-      mimeType: a.mimeType,
-      fileSize: a.fileSize,
-      status: a.status,
-      ...(a.signedUrl ? { signedUrl: a.signedUrl } : {}),
-      ...(a.bytes && (a.imageFormat === "PNG" || a.imageFormat === "JPEG")
-        ? {
-            imageFormat: a.imageFormat,
-            dataUrl: `data:${a.imageFormat === "PNG" ? "image/png" : "image/jpeg"};base64,${a.bytes.toString("base64")}`,
-          }
-        : {}),
-    }));
-
-    const fileLinks: Array<{ label: string; url: string }> = stored
-      .filter((a) => a.signedUrl)
-      .map((a) => ({ label: a.fileName, url: a.signedUrl! }));
-
     // 2. Generate PDF
     if (true) {
       try {
@@ -235,10 +217,13 @@ export const submitEnquiry = createServerFn({ method: "POST" })
             ...(data.budget ? { budget: data.budget } : {}),
             ...(data.timeline ? { timeline: data.timeline } : {}),
             ...(data.notes ? { notes: data.notes } : {}),
-            ...(data.file ? { file: data.file } : {}),
-            ...(fileLinks.length ? { fileLinks } : {}),
           },
-          ...(pdfAttachments.length ? { attachments: pdfAttachments } : {}),
+          ...(stored.length ? { attachments: stored.map((a) => ({
+            fileName: a.fileName, mimeType: a.mimeType, fileSize: a.fileSize, status: a.status,
+            ...(a.bytes && (a.imageFormat === "PNG" || a.imageFormat === "JPEG") ? {
+              imageFormat: a.imageFormat, dataUrl: `data:${a.imageFormat === "PNG" ? "image/png" : "image/jpeg"};base64,${a.bytes.toString("base64")}`,
+            } : {}),
+          })) } : {}),
           products: (data.selectedProducts ?? []).map(p => ({
             name: p.name,
             category: p.category,
@@ -251,6 +236,17 @@ export const submitEnquiry = createServerFn({ method: "POST" })
       } catch (err) {
         console.error("[OfficeNeed] PDF generation failed", err);
         pdfError = true;
+      }
+    }
+
+    if (pdfBuffer && enquiryRowId) {
+      const { getUploadClient } = await import("./attachments.server");
+      const admin = getUploadClient();
+      if (admin) {
+        const path = `documents/${enquiryRowId}/enquiry.pdf`;
+        const { error: uploadError } = await admin.storage.from("enquiry-attachments").upload(path, pdfBuffer, { contentType: "application/pdf", upsert: true });
+        if (!uploadError) await admin.from("product_enquiries").update({ request_pdf_path: path }).eq("id", enquiryRowId);
+        else console.error("[OfficeNeed] private enquiry PDF storage failed", uploadError.message);
       }
     }
 
@@ -268,7 +264,7 @@ export const submitEnquiry = createServerFn({ method: "POST" })
         ...(data.purpose ? { purpose: data.purpose } : {}),
         ...(data.quantity ? { quantity: data.quantity } : {}),
         ...(data.timeline ? { timeline: data.timeline } : {}),
-        pdfBuffer,
+        pdfBuffer: null,
       });
     }
 
@@ -287,10 +283,7 @@ export const submitEnquiry = createServerFn({ method: "POST" })
         ...(data.timeline ? { timeline: data.timeline } : {}),
         ...(data.notes ? { notes: data.notes } : {}),
         subtotal,
-        pdfBuffer,
-        attachments: stored
-          .filter((a) => a.status === "stored" && a.bytes)
-          .map((a) => ({ filename: a.fileName, content: a.bytes! })),
+        pdfBuffer: null,
       });
     }
 

@@ -173,18 +173,11 @@ export async function getApprovedReviewPhotosCore(
     .order("position", { ascending: true });
   if (rowsError || !rows?.length) return result;
 
-  const paths: string[] = rows.flatMap((r: { thumb_path: string; full_path: string }) => [r.thumb_path, r.full_path]);
-  const { data: signed, error: signError } = await client.storage.from(REVIEW_PHOTO_BUCKET).createSignedUrls(paths, 60 * 60);
-  if (signError || !signed) return result;
-  const urlFor = new Map<string, string>(
-    signed.filter((s: { signedUrl?: string; error?: unknown }) => s.signedUrl && !s.error).map((s: { path: string; signedUrl: string }) => [s.path, s.signedUrl]),
-  );
-
-  for (const r of rows as Array<{ review_id: string; full_path: string; thumb_path: string; width: number | null; height: number | null }>) {
-    const thumbUrl = urlFor.get(r.thumb_path);
-    const fullUrl = urlFor.get(r.full_path);
-    if (!thumbUrl || !fullUrl) continue;
-    (result[r.review_id] ??= []).push({ thumbUrl, fullUrl, width: r.width, height: r.height });
+  // No signed storage URLs escape to visitors. Every image request rechecks
+  // the current review status, including URLs obtained before rejection.
+  for (const r of rows as Array<{ review_id: string; position: number; width: number | null; height: number | null }>) {
+    const base = `/api/review-photo?review=${encodeURIComponent(r.review_id)}&position=${r.position}`;
+    (result[r.review_id] ??= []).push({ thumbUrl: `${base}&kind=thumb`, fullUrl: `${base}&kind=full`, width: r.width, height: r.height });
   }
   return result;
 }

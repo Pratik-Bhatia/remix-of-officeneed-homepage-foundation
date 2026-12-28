@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { listCorporateQuotes, updateCorporateQuoteStatus, getCorporateQuoteArtworkLinks } from "@/lib/admin-quotes.functions";
@@ -81,6 +81,7 @@ function AdminQuotesPage() {
   return (
     <div className="container mx-auto py-10 px-4">
       <h1 className="text-3xl font-bold mb-8">Corporate Quote Requests</h1>
+      <Link to="/admin/files" className="block mb-6 underline">Enquiry and paid-order files</Link>
       
       <div className="bg-white border border-border rounded-xl shadow-sm overflow-hidden">
         <table className="w-full text-sm text-left">
@@ -178,6 +179,9 @@ function AdminQuotesPage() {
               
               <div>
                 <h3 className="font-semibold text-lg border-b pb-2 mb-4">Customization Preview</h3>
+                <p className="text-sm text-muted-foreground mb-4">File links expire after five minutes. Reopen this quote for fresh links.</p>
+                {selectedQuote.pdf_url && <a className="block underline mb-4" href={selectedQuote.pdf_url} target="_blank" rel="noreferrer">Download Quote PDF</a>}
+                {selectedQuote.components?.map((c: { name: string; url: string }) => <a key={c.url} className="block underline mb-3" href={c.url} target="_blank" rel="noreferrer">{c.name} preview</a>)}
                 {selectedQuote.preview_image_path ? (
                   <div className="rounded-xl border overflow-hidden bg-muted/20">
                     <img src={selectedQuote.preview_image_url ?? undefined} alt="Preview" className="w-full h-auto object-contain" />

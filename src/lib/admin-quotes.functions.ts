@@ -22,7 +22,9 @@ export const listCorporateQuotes = createServerFn({ method: "POST" })
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     // Artwork links are NOT issued with the list: see getCorporateQuoteArtworkLinks.
-    return (data ?? []) as any[];
+    return (data ?? []).map((q: any) => ({ ...q, customization_data: q.customization_data ? {
+      ...q.customization_data, components: q.customization_data.components?.map((c: any) => ({ ...c, previewUrl: null })),
+    } : null })) as any[];
   });
 
 /** How long an admin's artwork link stays usable after it is issued. */
@@ -40,22 +42,31 @@ export const getCorporateQuoteArtworkLinks = createServerFn({ method: "POST" })
     if (!input?.id || typeof input.id !== "string" || input.id.length > 64) throw new Error("Invalid quote");
     return { id: input.id };
   })
-  .handler(async ({ data, context }): Promise<{ preview_image_url: string | null; logo_url: string | null }> => {
+  .handler(async ({ data, context }): Promise<{ preview_image_url: string | null; logo_url: string | null; pdf_url: string | null; components: Array<{ name: string; url: string }> }> => {
     await assertAdmin(context as any);
-    const none = { preview_image_url: null, logo_url: null };
+    const none = { preview_image_url: null, logo_url: null, pdf_url: null, components: [] };
     if (!/^[0-9a-f-]{36}$/i.test(data.id)) return none;
     const { data: quote, error } = await (context as any).supabase
       .from("corporate_quote_requests")
-      .select("preview_image_path, logo_storage_path")
+      .select("preview_image_path, logo_storage_path, request_pdf_path, customization_data, status")
       .eq("id", data.id)
       .maybeSingle();
     if (error) throw new Error("Unable to load quote artwork");
-    if (!quote) return none;
+    if (!quote || quote.status === "cancelled") return none;
     const { getUploadClient } = await import("./attachments.server");
     const { signQuoteAsset } = await import("./quote-assets.server");
     const admin = getUploadClient();
     if (!admin) return none;
+    const { quoteAssetPathFromUrl } = await import("./quote-assets.server");
+    const components: Array<{ name: string; url: string }> = [];
+    for (const c of quote.customization_data?.components ?? []) {
+      const path = typeof c.previewUrl === "string" ? quoteAssetPathFromUrl(c.previewUrl) : null;
+      const url = path ? await signQuoteAsset(admin, path, ADMIN_ARTWORK_LINK_SECONDS) : null;
+      if (url) components.push({ name: c.component, url });
+    }
     return {
+      components,
+      pdf_url: quote.request_pdf_path ? await signQuoteAsset(admin, quote.request_pdf_path, ADMIN_ARTWORK_LINK_SECONDS) : null,
       preview_image_url: quote.preview_image_path ? await signQuoteAsset(admin, quote.preview_image_path, ADMIN_ARTWORK_LINK_SECONDS) : null,
       logo_url: quote.logo_storage_path ? await signQuoteAsset(admin, quote.logo_storage_path, ADMIN_ARTWORK_LINK_SECONDS) : null,
     };
