@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { listCorporateQuotes, updateCorporateQuoteStatus } from "@/lib/admin-quotes.functions";
+import { listCorporateQuotes, updateCorporateQuoteStatus, getCorporateQuoteArtworkLinks } from "@/lib/admin-quotes.functions";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,6 +20,19 @@ function AdminQuotesPage() {
 
   const fetchQuotesFn = useServerFn(listCorporateQuotes);
   const updateStatusFn = useServerFn(updateCorporateQuoteStatus);
+  const fetchArtworkLinksFn = useServerFn(getCorporateQuoteArtworkLinks);
+
+  // Artwork links are short-lived and issued per quote, so fetch fresh
+  // ones each time a quote is opened.
+  const openQuote = async (req: any) => {
+    setSelectedQuote({ ...req, preview_image_url: null, logo_url: null });
+    try {
+      const links = await fetchArtworkLinksFn({ data: { id: req.id } });
+      setSelectedQuote((prev: any) => (prev && prev.id === req.id ? { ...prev, ...links } : prev));
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -101,7 +114,7 @@ function AdminQuotesPage() {
                     <Badge variant={getStatusColor(req.status) as any}>{req.status.toUpperCase()}</Badge>
                   </td>
                   <td className="px-6 py-4 text-right">
-                    <Button variant="outline" size="sm" onClick={() => setSelectedQuote(req)}>View Details</Button>
+                    <Button variant="outline" size="sm" onClick={() => openQuote(req)}>View Details</Button>
                   </td>
                 </tr>
               ))

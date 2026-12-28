@@ -112,6 +112,18 @@ function makeFakeClient({ existingCompanyIdForGst = null, failCompanyInsertTimes
       }
       if (table === "business_account_requests") {
         return {
+          select() {
+            return {
+              eq(_col, customerId) {
+                return {
+                  async maybeSingle() {
+                    const prior = [...upsertedRows].reverse().find((r) => r.shopify_customer_id === customerId);
+                    return { data: prior ?? null, error: null };
+                  },
+                };
+              },
+            };
+          },
           upsert(row, _opts) {
             if (applicationUpsertFailuresLeft > 0) {
               applicationUpsertFailuresLeft--;
@@ -168,7 +180,9 @@ test("a second applicant under the SAME GST reuses the existing Shopify Company 
   assert.equal(shopify.calls.length, 2, "findOrCreateShopifyCompany is still called each time (it does its own idempotent lookup)");
   assert.equal(client._insertedCompanyRows.length, 1, "only ONE b2b_companies row for this GST, ever");
   assert.equal(client._upsertedRows.length, 2, "two separate application rows, one per customer");
-  assert.equal(client._upsertedRows[0].b2b_company_id, client._upsertedRows[1].b2b_company_id, "both applications point at the same company row");
+  assert.equal(client._upsertedRows[0].b2b_company_id, client._insertedCompanyRows[0].id, "the applicant whose registration created the company is linked to it");
+  assert.equal(client._upsertedRows[1].b2b_company_id, null, "typing another business's GST never links the application to that business's record");
+  assert.equal(client._upsertedRows[1].gst_number, "27AAAAA0000A1Z5", "staff still see the GST the applicant entered");
   assert.equal(client._upsertedRows[1].status, "pending", "the second applicant still requires their own approval, never inherits the first's");
 });
 
@@ -185,7 +199,7 @@ test("a registration for a GST that already has a b2b_companies row (from an ear
   assert.equal(client._insertedCompanyRows.length, 0, "no duplicate b2b_companies insert");
   const row = client._upsertedRows[0];
   assert.equal(row.status, "pending", "a second contact for a known company must still require its own approval");
-  assert.equal(row.b2b_company_id, "existing-company-row-id");
+  assert.equal(row.b2b_company_id, null, "a pre-existing company record is never linked on the strength of a typed GST alone");
 });
 
 test("retrying the SAME customer's registration (e.g. after a prior Supabase failure) updates the same application row, not a duplicate", async () => {
@@ -331,4 +345,13 @@ test("saving an application never calls a company-contact or role-assignment mut
   const { readFileSync } = await import("node:fs");
   const src = readFileSync("src/lib/business-registration.functions.ts", "utf8");
   assert.ok(!/companyAssignCustomerAsContact|companyContactAssignRole|ensureContactAndRole|provisionShopifyCompanyForApproval/.test(src), "must only ever call findOrCreateShopifyCompany, never the contact/role-granting function");
+});
+
+test("the customer whose registration created the company keeps the link when they resubmit", async () => {
+  const client = makeFakeClient();
+  const shopify = makeFakeShopify();
+  const input = { companyName: "Acme Pvt Ltd", gstNumber: "27AAAAA0000A1Z5" };
+  await saveBusinessRegistrationRecord(input, "gid://shopify/Customer/1", client, shopify);
+  await saveBusinessRegistrationRecord(input, "gid://shopify/Customer/1", client, shopify);
+  assert.equal(client._upsertedRows[1].b2b_company_id, client._insertedCompanyRows[0].id);
 });

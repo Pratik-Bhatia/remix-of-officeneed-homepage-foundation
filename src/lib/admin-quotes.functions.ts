@@ -21,16 +21,44 @@ export const listCorporateQuotes = createServerFn({ method: "POST" })
       .select("*")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
+    // Artwork links are NOT issued with the list: see getCorporateQuoteArtworkLinks.
+    return (data ?? []) as any[];
+  });
+
+/** How long an admin's artwork link stays usable after it is issued. */
+const ADMIN_ARTWORK_LINK_SECONDS = 5 * 60;
+
+/**
+ * Artwork bucket is private. Links are issued for ONE quote, only when an
+ * admin opens it, and expire after five minutes -- so a link already handed
+ * out stops working almost immediately after someone's admin access is
+ * removed, instead of an hour later for every quote on the list.
+ */
+export const getCorporateQuoteArtworkLinks = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: { id: string }) => {
+    if (!input?.id || typeof input.id !== "string" || input.id.length > 64) throw new Error("Invalid quote");
+    return { id: input.id };
+  })
+  .handler(async ({ data, context }): Promise<{ preview_image_url: string | null; logo_url: string | null }> => {
+    await assertAdmin(context as any);
+    const none = { preview_image_url: null, logo_url: null };
+    if (!/^[0-9a-f-]{36}$/i.test(data.id)) return none;
+    const { data: quote, error } = await (context as any).supabase
+      .from("corporate_quote_requests")
+      .select("preview_image_path, logo_storage_path")
+      .eq("id", data.id)
+      .maybeSingle();
+    if (error) throw new Error("Unable to load quote artwork");
+    if (!quote) return none;
     const { getUploadClient } = await import("./attachments.server");
     const { signQuoteAsset } = await import("./quote-assets.server");
     const admin = getUploadClient();
-    if (!admin) return (data ?? []) as any[];
-    // Artwork bucket is private: hand admins short-lived links only.
-    return Promise.all(((data ?? []) as any[]).map(async (q) => ({
-      ...q,
-      preview_image_url: q.preview_image_path ? await signQuoteAsset(admin, q.preview_image_path, 60 * 60) : null,
-      logo_url: q.logo_storage_path ? await signQuoteAsset(admin, q.logo_storage_path, 60 * 60) : null,
-    })));
+    if (!admin) return none;
+    return {
+      preview_image_url: quote.preview_image_path ? await signQuoteAsset(admin, quote.preview_image_path, ADMIN_ARTWORK_LINK_SECONDS) : null,
+      logo_url: quote.logo_storage_path ? await signQuoteAsset(admin, quote.logo_storage_path, ADMIN_ARTWORK_LINK_SECONDS) : null,
+    };
   });
 
 export const updateCorporateQuoteStatus = createServerFn({ method: "POST" })

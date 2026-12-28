@@ -162,7 +162,7 @@ export async function saveBusinessRegistrationRecord(
 
   // 2. Mirror the Shopify Company into b2b_companies (gst_number UNIQUE
   // already prevents a duplicate row for the same GST) so the pending
-  // application below can reference it -- purely a cross-reference for
+  // creating applicant's application below can reference it -- purely a cross-reference for
   // whoever looks at this table; it is NEVER consulted to grant access
   // (see b2b.functions.ts's resolveB2BSession, which only ever reads the
   // live Shopify Customer -> Contact -> Role -> Location chain). Reuses
@@ -176,8 +176,25 @@ export async function saveBusinessRegistrationRecord(
     .maybeSingle();
   if (lookupError) throw new Error(lookupError.message);
 
-  let companyRowId: string | null = existingCompanyRow?.id ?? null;
-  if (!companyRowId) {
+  // Security: a GST number is public information, so typing one in proves
+  // nothing about who the applicant works for. An application is linked to
+  // a company record ONLY when this very call created that record, or when
+  // this same customer's own earlier application was already linked to it
+  // (a resubmission). Anyone else who enters a known GST gets an unlinked
+  // application -- staff still see the GST number they typed and decide
+  // for themselves whether it belongs to that business.
+  let companyRowId: string | null = null;
+  if (existingCompanyRow?.id) {
+    const { data: priorRequest, error: priorError } = await client
+      .from("business_account_requests")
+      .select("b2b_company_id, gst_number")
+      .eq("shopify_customer_id", customerId)
+      .maybeSingle();
+    if (priorError) throw new Error(priorError.message);
+    if (priorRequest?.b2b_company_id === existingCompanyRow.id && priorRequest?.gst_number === data.gstNumber) {
+      companyRowId = existingCompanyRow.id;
+    }
+  } else {
     const { data: inserted, error: insertError } = await client
       .from("b2b_companies")
       .insert({
