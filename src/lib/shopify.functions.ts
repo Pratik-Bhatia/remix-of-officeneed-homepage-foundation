@@ -12,6 +12,7 @@
  *    variables / operationName). No arbitrary URL proxying.
  */
 import { createServerFn } from "@tanstack/react-start";
+import { analyzeCouponRequest, decideCouponGuard, needsCouponGuard } from "@/lib/coupon-b2b-guard";
 
 // Verified live against this store on 2026-10-02: 2026-10 is Shopify's
 // current "Latest stable" Storefront API version. The previous value
@@ -40,6 +41,17 @@ type ProxyResult = {
   errors: Array<{ message: string }>;
 };
 
+const CART_COMPANY_QUERY = `query cartCompany($id: ID!) {
+  cart(id: $id) { id discountCodes { code } buyerIdentity { purchasingCompany { location { id } } } }
+}`;
+const CART_CLEAR_CODES_MUTATION = `mutation clearCartCodes($cartId: ID!) {
+  cartDiscountCodesUpdate(cartId: $cartId, discountCodes: []) { cart { id } userErrors { message } }
+}`;
+type CartCompanyInfo = {
+  discountCodes?: Array<{ code: string }> | null;
+  buyerIdentity?: { purchasingCompany?: { location?: { id?: string | null } | null } | null } | null;
+};
+
 export const proxyStorefrontRequest = createServerFn({ method: "POST" })
   .inputValidator((input: ProxyInput) => {
     if (!input?.query || typeof input.query !== "string") {
@@ -62,15 +74,46 @@ export const proxyStorefrontRequest = createServerFn({ method: "POST" })
     if (data["variables"] !== undefined) body["variables"] = data["variables"];
     if (data["operationName"] !== undefined) body["operationName"] = data["operationName"];
 
-    const response = await fetch(SHOPIFY_STOREFRONT_URL, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        // Token stays server-side — never forwarded to the caller.
-        "X-Shopify-Storefront-Access-Token": storefrontToken,
-      },
-      body: JSON.stringify(body),
-    });
+    const callShopify = (payload: Record<string, unknown>) =>
+      fetch(SHOPIFY_STOREFRONT_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          // Token stays server-side — never forwarded to the caller.
+          "X-Shopify-Storefront-Access-Token": storefrontToken,
+        },
+        body: JSON.stringify(payload),
+      });
+
+    // Coupon codes are B2C-only (see src/lib/coupon-b2b-guard.ts): enforced
+    // here on the cart itself, so a modified client can't bypass the UI.
+    const couponAnalysis = analyzeCouponRequest(data["query"], data["variables"]);
+    if (needsCouponGuard(couponAnalysis)) {
+      const carts = await Promise.all(
+        couponAnalysis.cartIds.map(async (id) => {
+          try {
+            const r = await callShopify({ query: CART_COMPANY_QUERY, variables: { id } });
+            const cart = r.ok ? ((await r.json()) as { data?: { cart?: CartCompanyInfo | null } }).data?.cart : undefined;
+            // Unknown cart state counts as a company cart: fail closed.
+            if (!cart) return { id, hasCompanyLocation: !r.ok, hasDiscountCodes: false };
+            return {
+              id,
+              hasCompanyLocation: !!cart.buyerIdentity?.purchasingCompany?.location?.id,
+              hasDiscountCodes: (cart.discountCodes ?? []).length > 0,
+            };
+          } catch {
+            return { id, hasCompanyLocation: true, hasDiscountCodes: false };
+          }
+        }),
+      );
+      const decision = decideCouponGuard(couponAnalysis, carts);
+      if (decision.action === "reject") return { data: null, errors: [{ message: decision.message }] };
+      for (const cartId of decision.clearCodesOn) {
+        await callShopify({ query: CART_CLEAR_CODES_MUTATION, variables: { cartId } }).catch(() => {});
+      }
+    }
+
+    const response = await callShopify(body);
 
     if (response.status === 402) {
       throw new Error(

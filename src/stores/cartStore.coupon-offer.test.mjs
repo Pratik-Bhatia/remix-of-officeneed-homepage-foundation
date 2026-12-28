@@ -219,14 +219,21 @@ test("a manual code that conflicts also goes through confirmation (no silent sta
   assert.equal(calls.update, 0);
 });
 
-test("previews run under the shopper's B2B identity and never touch the real cart or the saved cart", async () => {
+test("coupons are B2C-only: no preview in Business mode; Personal mode previews without the company, never touching the real cart", async () => {
   customerToken = "tok-b2b";
   useB2BStore.setState({ status: "b2b", shoppingMode: "b2b", companyLocationId: "gid://shopify/CompanyLocation/9" });
   setup([[V_BAG, 25]]);
-  const p = await previewCodesOnLines(["OFFICENEED10"], [{ variantId: V_BAG, quantity: 25 }]);
-  assert.equal(p.status, "ok");
-  assert.equal(lastPreviewInput.buyerIdentity.companyLocationId, "gid://shopify/CompanyLocation/9");
+  lastPreviewInput = null;
+  const biz = await previewCodesOnLines(["OFFICENEED10"], [{ variantId: V_BAG, quantity: 25 }]);
+  assert.equal(biz.status, "ok");
+  assert.equal(lastPreviewInput, null, "Business mode never asks Shopify about a coupon");
+  assert.ok(biz.codes.every((c) => !c.applicable));
+
+  useB2BStore.setState({ shoppingMode: "b2c" });
+  const personal = await previewCodesOnLines(["OFFICENEED10"], [{ variantId: V_BAG, quantity: 25 }]);
+  assert.equal(personal.status, "ok");
   assert.equal(lastPreviewInput.buyerIdentity.customerAccessToken, "tok-b2b");
+  assert.equal(lastPreviewInput.buyerIdentity.companyLocationId, undefined);
   assert.equal(useCartStore.getState().cartId, "gid://shopify/Cart/REAL-1");
   assert.equal(saveCustomerCartCalls, 0);
 });

@@ -60,6 +60,25 @@ export function getEffectiveCompanyLocationId(
   return state.companyLocationId;
 }
 
+/** Coupon codes are a B2C benefit. They're unavailable while an APPROVED
+ * business account (server-resolved status "b2b", or "needs-location" before
+ * a location is picked) shops in Business mode. Signed-out visitors, B2C
+ * customers, pending applications and approved accounts in Personal mode keep
+ * coupons. Reuses the same status/shoppingMode pair as
+ * getEffectiveCompanyLocationId; the server enforces the same rule on the
+ * cart itself (see src/lib/coupon-b2b-guard.ts). */
+export function areCouponsBlocked(state: Pick<B2BStore, "status" | "shoppingMode">): boolean {
+  return (state.status === "b2b" || state.status === "needs-location") && state.shoppingMode === "b2b";
+}
+
+/** Shown wherever a business-mode shopper reaches a coupon action anyway. */
+export const B2B_COUPON_BLOCKED_MESSAGE = "Coupon codes aren't available when shopping as a business.";
+
+/** React: true when coupon UI should be shown (see areCouponsBlocked). */
+export function useCouponsAllowed(): boolean {
+  return useB2BStore((s) => !areCouponsBlocked(s));
+}
+
 // Deliberately NOT wrapped in zustand's `persist` middleware -- this store
 // never touches localStorage/sessionStorage. Persisting companyLocationId
 // keyed only by a fixed storage key name (not by which customer it belongs

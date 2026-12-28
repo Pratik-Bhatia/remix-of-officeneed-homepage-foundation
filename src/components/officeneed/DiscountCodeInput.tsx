@@ -2,9 +2,12 @@ import { useState } from "react";
 import { couponApplyButtonClass } from "@/components/officeneed/coupon-apply-button";
 import { Loader2, Tag, X } from "lucide-react";
 import { useCartStore } from "@/stores/cartStore";
+import { useCouponsAllowed } from "@/stores/b2bStore";
 import { DiscountConflictDialog, sameCodes, type DiscountConflict } from "@/components/officeneed/DiscountConflictDialog";
 
 export function DiscountCodeInput() {
+  // B2C-only: hidden for approved business accounts in Business mode.
+  const couponsAllowed = useCouponsAllowed();
   const discountCodes = useCartStore((s) => s.discountCodes);
   const applyChecked = useCartStore((s) => s.applyDiscountCodeChecked);
   const replaceCode = useCartStore((s) => s.replaceDiscountCode);
@@ -61,6 +64,8 @@ export function DiscountCodeInput() {
   };
 
   const applied = discountCodes.filter((d) => d.applicable);
+
+  if (!couponsAllowed) return null;
 
   return (
     <div className="space-y-2">

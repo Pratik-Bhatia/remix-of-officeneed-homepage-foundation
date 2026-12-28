@@ -4,7 +4,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { toast } from "sonner";
 import { storefrontApiRequest, type ShopifyProduct, type ShopifyProductNode, type ShopifyImage } from "@/lib/shopify";
 import { getCustomerToken } from "@/lib/customer";
-import { useB2BStore, getEffectiveCompanyLocationId } from "@/stores/b2bStore";
+import { useB2BStore, getEffectiveCompanyLocationId, areCouponsBlocked, B2B_COUPON_BLOCKED_MESSAGE } from "@/stores/b2bStore";
 import { appendAttribution, getAttribution } from "@/lib/attribution";
 import { getCustomerCart, saveCustomerCart } from "@/lib/customer-cart.functions";
 import { trackAddToCart } from "@/lib/meta-pixel";
@@ -491,6 +491,13 @@ function currentBuyerIdentity(): { customerAccessToken: string; countryCode: str
     : { customerAccessToken: token, countryCode: "IN" };
 }
 
+/** Business-mode shoppers with an approved account never get coupon codes
+ * (see areCouponsBlocked); every code-adding path below checks this. The
+ * server enforces the same rule on the cart (src/lib/coupon-b2b-guard.ts). */
+function couponsBlocked(): boolean {
+  return areCouponsBlocked(useB2BStore.getState());
+}
+
 const COUPON_PREVIEW_MUTATION = `
   mutation couponPreview($input: CartInput!) {
     cartCreate(input: $input) {
@@ -515,6 +522,7 @@ const COUPON_PREVIEW_MUTATION = `
  * reused or checked out and expire on Shopify's side.
  */
 export async function previewCouponForLine(args: { code: string; variantId: string; quantity: number }): Promise<CouponPreview> {
+  if (couponsBlocked()) return { status: "not-applicable", code: args.code };
   try {
     const buyerIdentity = currentBuyerIdentity();
     const data = await storefrontApiRequest(COUPON_PREVIEW_MUTATION, {
@@ -560,7 +568,7 @@ const CODES_PREVIEW_MUTATION = `
  * Shopify's side, exactly like previewCouponForLine's.
  */
 export async function previewCodesOnLines(codes: string[], lines: PreviewLine[]): Promise<CodesPreview> {
-  if (lines.length === 0) return { status: "ok", codes: codes.map((code) => ({ code, applicable: false })), lines: [], currencyCode: "INR" };
+  if (couponsBlocked() || lines.length === 0) return { status: "ok", codes: codes.map((code) => ({ code, applicable: false })), lines: [], currencyCode: "INR" };
   try {
     const buyerIdentity = currentBuyerIdentity();
     const data = await storefrontApiRequest(CODES_PREVIEW_MUTATION, {
@@ -887,6 +895,8 @@ interface CartStore {
    * product-page "selected" coupon, so it isn't re-applied on the next Add
    * to Cart or carried into Buy Now). */
   removeDiscountCode: (code: string) => Promise<void>;
+  /** Clears every code from the cart (Business-mode shoppers can't keep coupons). */
+  removeAllDiscountCodes: () => Promise<void>;
   /** The entry point for every shopper-initiated code (coupon card, manual
    * input, product page): never stacks or replaces silently. If another code
    * is already on the cart and Shopify says the two can't apply together,
@@ -1165,6 +1175,7 @@ export const useCartStore = create<CartStore>()(
       const rawApplyDiscountCode = async (rawCode: string): Promise<{ ok: boolean; message: string }> => {
         const code = rawCode.trim();
         const { cartId, discountCodes, clearCart } = get();
+        if (couponsBlocked()) return { ok: false, message: B2B_COUPON_BLOCKED_MESSAGE };
         if (!code) return { ok: false, message: "Enter a discount code." };
         if (!cartId) return { ok: false, message: "Add an item to your bag first." };
         const codes = Array.from(new Set([...discountCodes.map((d) => d.code), code].map((c) => c.toUpperCase())));
@@ -1196,6 +1207,7 @@ export const useCartStore = create<CartStore>()(
       const rawApplyDiscountCodeChecked = async (rawCode: string): Promise<DiscountApplyResult> => {
         const code = rawCode.trim().toUpperCase();
         const { cartId, discountCodes, items } = get();
+        if (couponsBlocked()) return { status: "error", code, message: B2B_COUPON_BLOCKED_MESSAGE };
         if (!code) return { status: "error", code, message: "Enter a discount code." };
         if (!cartId || items.length === 0) return { status: "error", code, message: "Add an item to your bag first." };
 
@@ -1249,6 +1261,7 @@ export const useCartStore = create<CartStore>()(
       const rawReplaceDiscountCode = async (rawCode: string): Promise<Exclude<DiscountApplyResult, { status: "conflict" }>> => {
         const code = rawCode.trim().toUpperCase();
         const { cartId, discountCodes, clearCart } = get();
+        if (couponsBlocked()) return { status: "error", code, message: B2B_COUPON_BLOCKED_MESSAGE };
         if (!cartId) return { status: "error", code, message: "Add an item to your bag first." };
         const previous = discountCodes.map((d) => d.code);
         set({ isLoading: true });
@@ -1547,6 +1560,18 @@ export const useCartStore = create<CartStore>()(
             const coupons = useCouponStore.getState();
             if (gone && coupons.selectedCode === code.toUpperCase()) coupons.clear();
           }),
+        removeAllDiscountCodes: () =>
+          runDiscountOp(async () => {
+            const { cartId, discountCodes } = get();
+            if (!cartId || discountCodes.length === 0) return;
+            try {
+              const data = await cartRequest(CART_DISCOUNT_CODES_UPDATE_MUTATION, { cartId, discountCodes: [] });
+              const cart = data?.data?.cartDiscountCodesUpdate?.cart;
+              if (cart) applyCart(cart);
+            } catch (error) {
+              console.error("Failed to clear discount codes:", error);
+            }
+          }),
         applyDiscountCodeChecked: (code) => runDiscountOp(() => rawApplyDiscountCodeChecked(code)),
         replaceDiscountCode: (code) => runDiscountOp(() => rawReplaceDiscountCode(code)),
 
@@ -1659,11 +1684,13 @@ export const useCartStore = create<CartStore>()(
             // main cart) into the one-item cart. Shopify validates it: an
             // inapplicable code just comes back applicable:false and checkout
             // proceeds at full price -- it never blocks Buy Now.
-            const promoCode = getPromotionCodeToCarry(
-              item.product.node.collections?.edges.map((e) => e.node.handle),
-              get().discountCodes,
-              useCouponStore.getState().selectedCode,
-            );
+            const promoCode = couponsBlocked()
+              ? null
+              : getPromotionCodeToCarry(
+                  item.product.node.collections?.edges.map((e) => e.node.handle),
+                  get().discountCodes,
+                  useCouponStore.getState().selectedCode,
+                );
             const { payload: createPayload } = await runWithQuantityRuleRetry(
               item.variantId,
               item.quantity,
@@ -1867,7 +1894,9 @@ export const useCartStore = create<CartStore>()(
                 // and can compare in their bag instead).
                 const localCodes = local.discountCodes.filter((d) => d.applicable).map((d) => d.code.toUpperCase());
                 const remoteCodes = ((remote.discountCodes ?? []) as CartDiscountCode[]).map((d) => d.code.toUpperCase());
-                if (localCodes.length > 0 && remoteCodes.length === 0) {
+                if (couponsBlocked()) {
+                  // Business mode: guest codes are never carried into the account's bag.
+                } else if (localCodes.length > 0 && remoteCodes.length === 0) {
                   await cartRequest(CART_DISCOUNT_CODES_UPDATE_MUTATION, { cartId: remoteId, discountCodes: localCodes });
                   if (isStale()) return;
                   const withCodes = await cartRequest(ADOPT_CART_QUERY, { id: remoteId });

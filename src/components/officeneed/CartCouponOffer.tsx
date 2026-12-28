@@ -7,6 +7,7 @@ import { resolveEligibility, resolveSavings, type PreviewLine, type SavingsResul
 import { formatMoney } from "@/lib/shopify";
 import { cn } from "@/lib/utils";
 import { useB2BStore, getEffectiveCompanyLocationId } from "@/stores/b2bStore";
+import { useCouponsAllowed } from "@/stores/b2bStore";
 import { useCartStore, previewCodesOnLines, couponPreviewScope } from "@/stores/cartStore";
 import { DiscountConflictDialog, sameCodes, type DiscountConflict } from "@/components/officeneed/DiscountConflictDialog";
 
@@ -48,6 +49,8 @@ function checkoutNote(promo: CategoryPromotion): string {
  * shopper confirming in DiscountConflictDialog.
  */
 export function CartCouponOffer() {
+  // B2C-only: hidden for approved business accounts in Business mode.
+  const couponsAllowed = useCouponsAllowed();
   const items = useCartStore((s) => s.items);
   const cartId = useCartStore((s) => s.cartId);
   const discountCodes = useCartStore((s) => s.discountCodes);
@@ -128,7 +131,7 @@ export function CartCouponOffer() {
     [items, discountCodes, elig, signedIn],
   );
 
-  if (!cartId || items.length === 0 || views.length === 0) return null;
+  if (!couponsAllowed || !cartId || items.length === 0 || views.length === 0) return null;
 
   const shown = views.filter((v) => v.kind === "applied" || v.kind === "available");
   const needsComparison = shown.length >= 2;

@@ -3,6 +3,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { getPromotionByCode } from "@/config/promotions";
 import { parseDiscountLink } from "@/lib/discount-link";
+import { useCouponsAllowed, B2B_COUPON_BLOCKED_MESSAGE } from "@/stores/b2bStore";
 import { useCartStore } from "@/stores/cartStore";
 import { useCouponStore } from "@/stores/couponStore";
 import { DiscountConflictDialog, sameCodes, type DiscountConflict } from "@/components/officeneed/DiscountConflictDialog";
@@ -30,6 +31,9 @@ export function DiscountLinkHandler() {
   const discountCodes = useCartStore((s) => s.discountCodes);
   const applyChecked = useCartStore((s) => s.applyDiscountCodeChecked);
   const replaceCode = useCartStore((s) => s.replaceDiscountCode);
+  // B2C-only: a link's code is held (not applied) while the shopper is an
+  // approved business account in Business mode.
+  const couponsAllowed = useCouponsAllowed();
 
   const [conflict, setConflict] = useState<DiscountConflict | null>(null);
   const [replacing, setReplacing] = useState(false);
@@ -46,19 +50,23 @@ export function DiscountLinkHandler() {
       toast.error("That discount link isn't valid.");
       return;
     }
+    if (!couponsAllowed) {
+      toast.info(B2B_COUPON_BLOCKED_MESSAGE);
+      return;
+    }
     setPending(code); // also resets "already tried for this bag"
     // A configured promotion also counts as the shopper's selected coupon,
     // so Buy Now carries it for that promotion's own products.
     if (getPromotionByCode(code)) selectCode(code);
     const hasBag = !!useCartStore.getState().cartId && useCartStore.getState().items.length > 0;
     if (!hasBag) toast.info(`${code} will be applied when you add an item to your bag.`);
-  }, [search, setPending, selectCode]);
+  }, [search, setPending, selectCode, couponsAllowed]);
 
   // 2. Apply it as soon as there's a bag (and again if the bag changes after
   // Shopify said it doesn't apply to the current items).
   const bagKey = items.map((i) => i.variantId).sort().join(",");
   useEffect(() => {
-    if (!pending || !cartId || items.length === 0 || attempting.current || conflict) return;
+    if (!couponsAllowed || !pending || !cartId || items.length === 0 || attempting.current || conflict) return;
     // Already tried against exactly this bag (persisted for the session, so
     // a reload doesn't re-try or re-announce it): wait for the bag to change.
     if (triedFor === bagKey) return;
@@ -81,7 +89,7 @@ export function DiscountLinkHandler() {
         markTried(bagKey); // transient error: retry when the bag changes
       }
     })();
-  }, [pending, cartId, bagKey, items.length, conflict, triedFor, applyChecked, clearPending, markTried]);
+  }, [couponsAllowed, pending, cartId, bagKey, items.length, conflict, triedFor, applyChecked, clearPending, markTried]);
 
   const onKeep = () => {
     if (conflict) {

@@ -14,6 +14,7 @@ import openSansLatin from "../assets/fonts/open-sans-latin.woff2?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { useCartSync } from "@/hooks/useCartSync";
+import { useCouponPolicy } from "@/hooks/useCouponPolicy";
 import { useB2BSync } from "@/hooks/useB2BSync";
 import { LazyChatWidget } from "@/components/officeneed/LazyChatWidget";
 import { ReviewToast } from "@/components/officeneed/ReviewToast";
@@ -167,6 +168,7 @@ function RootComponent() {
 
 function CartSync() {
   useCartSync();
+  useCouponPolicy();
   return null;
 }
 

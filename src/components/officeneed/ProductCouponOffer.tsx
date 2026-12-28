@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/shopify";
 import { couponUnitPrices, type CouponPreview } from "@/lib/coupon-preview";
 import { previewCouponForLine, useCartStore } from "@/stores/cartStore";
 import { useCouponStore } from "@/stores/couponStore";
+import { useCouponsAllowed } from "@/stores/b2bStore";
 
 type Phase = "idle" | "loading" | "applied" | "not-applicable" | "error";
 
@@ -47,6 +48,8 @@ export function ProductCouponOffer({
   /** Reports the per-item coupon price for the PDP's main price display. */
   onPriceStateChange?: (state: CouponPriceState) => void;
 }) {
+  // B2C-only: hidden for approved business accounts in Business mode.
+  const couponsAllowed = useCouponsAllowed();
   const promo = getPromotionForProduct(collectionHandles);
   const selected = useCouponStore((s) => !!promo && s.selectedCode === promo.code);
   const selectCoupon = useCouponStore((s) => s.select);
@@ -147,8 +150,9 @@ export function ProductCouponOffer({
   const busy = phase === "loading" || stale;
   const applied = phase === "applied" && !stale && preview?.status === "applied";
 
-  const priceState: CouponPriceState =
-    applied && preview?.status === "applied"
+  const priceState: CouponPriceState = !couponsAllowed
+    ? { status: "none" }
+    : applied && preview?.status === "applied"
       ? (() => {
           const units = couponUnitPrices(preview);
           return units
@@ -167,7 +171,7 @@ export function ProductCouponOffer({
   // Back to the normal price when this offer unmounts (e.g. another product).
   useEffect(() => () => onPriceStateChange?.({ status: "none" }), [onPriceStateChange]);
 
-  if (!promo) return null;
+  if (!promo || !couponsAllowed) return null;
   const eligible = `Eligible ${promo.eligibleLabel} only.`;
 
   return (

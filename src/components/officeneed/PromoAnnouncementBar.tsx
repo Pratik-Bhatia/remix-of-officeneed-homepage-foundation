@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { getPromotionsForPage, type CategoryPromotion } from "@/config/promotions";
+import { useCouponsAllowed } from "@/stores/b2bStore";
 import { CopyCodeButton } from "@/components/officeneed/CopyCodeButton";
 import { cn } from "@/lib/utils";
 
@@ -106,6 +107,8 @@ function MobileRotator({ promos }: { promos: readonly CategoryPromotion[] }) {
  * decided by getPromotionsForPage (route + Shopify collection handles); it
  * renders nothing where no promoted category is confidently in play. */
 export function PromoAnnouncementBar() {
+  // Coupon codes are B2C-only: no code banner for business accounts in Business mode.
+  const couponsAllowed = useCouponsAllowed();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const search = useRouterState({ select: (s) => s.location.search as Record<string, unknown> });
   const productHandles = useRouterState({
@@ -122,7 +125,7 @@ export function PromoAnnouncementBar() {
     query: search["q"] != null ? String(search["q"]) : undefined,
     productHandles: productHandles ? productHandles.split(",") : undefined,
   });
-  if (promos.length === 0) return null;
+  if (!couponsAllowed || promos.length === 0) return null;
 
   return (
     <div data-promo-bar className="w-full border-b border-[#171717]/10 bg-[#E5D7AB] text-[#171717]">
