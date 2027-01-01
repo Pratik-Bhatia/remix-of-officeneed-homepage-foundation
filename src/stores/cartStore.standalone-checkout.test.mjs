@@ -52,6 +52,8 @@ let nextCreatedCartId = "gid://shopify/Cart/standalone-1";
 let simulateOutOfStock = false;
 let simulateNullCart = false;
 let lastCartCreateLines = null;
+let echoAllLines = false; // return every requested line (branding tests)
+let dropExtraLines = false; // ...except the extra ones (Shopify refusing them)
 
 mock.module("@/lib/shopify", {
   namedExports: {
@@ -77,15 +79,13 @@ mock.module("@/lib/shopify", {
                 lines: {
                   edges: simulateOutOfStock
                     ? []
-                    : [
-                        {
-                          node: {
-                            id: `gid://shopify/CartLine/${nextCreatedCartId.split("/").pop()}`,
-                            quantity: line.quantity,
-                            merchandise: { id: line.merchandiseId, image: null },
-                          },
+                    : (echoAllLines ? variables.input.lines.filter((_, i) => !(dropExtraLines && i > 0)) : [line]).map((l, i) => ({
+                        node: {
+                          id: `gid://shopify/CartLine/${nextCreatedCartId.split("/").pop()}-${i}`,
+                          quantity: l.quantity,
+                          merchandise: { id: l.merchandiseId, image: null },
                         },
-                      ],
+                      })),
                 },
               },
               userErrors: [],
@@ -259,4 +259,34 @@ test("customization line attributes are sent on the standalone cart's own line, 
   );
   assert.ok(lastCartCreateLines, "expected the cartCreate mutation to have been called");
   assert.deepEqual(lastCartCreateLines[0].attributes, [{ key: "_Logo File", value: "acme-logo.png" }, { key: "Printing Method", value: "Laser Engraving" }]);
+});
+
+test("branding charge lines go into the standalone checkout, built for the checkout quantity", async () => {
+  echoAllLines = true;
+  dropExtraLines = false;
+  toastErrorCalls = [];
+  const built = [];
+  const url = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 10 }), {
+    extraLines: (q) => {
+      built.push(q);
+      return [{ merchandiseId: "gid://shopify/ProductVariant/laser", quantity: q, attributes: [{ key: "_Branding Charge", value: "Laser Engraving" }] }];
+    },
+  });
+  assert.ok(url, "checkout URL returned");
+  assert.deepEqual(built, [10]);
+  assert.deepEqual(lastCartCreateLines.map((l) => [l.merchandiseId, l.quantity]), [["gid://shopify/ProductVariant/1", 10], ["gid://shopify/ProductVariant/laser", 10]]);
+  echoAllLines = false;
+});
+
+test("a branding line Shopify didn't add stops the checkout (never sells branding for free)", async () => {
+  echoAllLines = true;
+  dropExtraLines = true;
+  toastErrorCalls = [];
+  const url = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 5 }), {
+    extraLines: (q) => [{ merchandiseId: "gid://shopify/ProductVariant/uv-setup", quantity: 1, attributes: [] }],
+  });
+  assert.equal(url, null);
+  assert.ok(toastErrorCalls.some((m) => /Branding charges/.test(m)));
+  echoAllLines = false;
+  dropExtraLines = false;
 });

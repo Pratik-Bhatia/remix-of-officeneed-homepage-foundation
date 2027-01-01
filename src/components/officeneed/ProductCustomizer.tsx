@@ -23,10 +23,11 @@ import { motion, useMotionValue } from "motion/react";
 import html2canvas from "html2canvas-pro";
 import { submitCorporateQuote } from "@/lib/corporate-quotes.functions";
 import { saveBuyNowCustomization } from "@/lib/buy-now-customization.functions";
-import { isUvAvailableForQuantity, resolvePrintingMethod, summarizeComponentMethods, type PrintingMethodName } from "@/lib/printing-methods";
+import { UV_MIN_QUANTITY, isUvAvailableForQuantity, resolvePrintingMethod, summarizeComponentMethods, type PrintingMethodName } from "@/lib/printing-methods";
 import { getBrandingLimits, computeEffectiveMaxScale, computeGeometricMaxScale, computeMinEffectiveScale, scaleToPhysicalMm, widthMmToScale, heightMmToScale, MIN_LOGO_SIZE_MM, GIFT_SET_REFERENCE_WIDTH_MM, CORPORATE_GIFTING_DEFAULT_REFERENCE_WIDTH_MM, type PrintingMethod, type BrandingLimits } from "@/lib/branding-limits";
 import { getPrintableArea } from "@/lib/printable-area";
 import { formatMoney } from "@/lib/shopify";
+import { BRANDING_CHARGES_ENABLED, brandingCartLines, brandingChargesFor, type BrandingCustomerType } from "@/config/branding-pricing";
 import { CheckoutRedirectOverlay, useCheckoutRedirect } from "@/components/officeneed/CheckoutRedirect";
 
 interface ProductCustomizerProps {
@@ -897,6 +898,20 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
   /** The method a given component will actually use at the current quantity. */
   const getComponentPrintingMethod = (state: ComponentCustomization): PrintingMethodName =>
     resolvePrintingMethod(state.printingMethod, quantityNum);
+
+  // Branding charges (src/config/branding-pricing.ts). Customer type follows
+  // the same effective company location that decides B2B product pricing and
+  // that Shopify itself uses to apply B2B catalog prices: an approved B2B
+  // account in Business mode pays B2B rates; guests, B2C customers, pending
+  // applications and Personal mode pay B2C rates.
+  const brandingCustomerType: BrandingCustomerType = quantityRuleCompanyLocationId ? "b2b" : "b2c";
+  // One branding job per branded component (a gift set brands each of its
+  // customizable components; anything else is a single logo).
+  const brandedMethods: PrintingMethodName[] = isMultiComponentGiftSet
+    ? customizableComponentIndexes.map((i) => getComponentPrintingMethod(getComponentState(i)))
+    : [printingMethod];
+  const brandingUnitPrice = selectedVariant?.price ?? rawProductNode?.priceRange?.minVariantPrice;
+  const branding = BRANDING_CHARGES_ENABLED ? brandingChargesFor(brandedMethods, quantityNum, brandingCustomerType) : null;
   /** One submitted string: the shared method, or "Name: Method; ..." when components differ. */
   const summarizeSubmittedMethods = (
     list: Array<{ component: string; customized: boolean; printingMethod?: string }> | undefined,
@@ -1657,8 +1672,9 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
       // field already keeps itself clamped to Shopify's minimum, this is
       // just the gate right before the quote is actually submitted.
       const quoteQty = Math.max(shopifyMinQty, parseInt(formData.quantity, 10) || shopifyMinQty);
+      const quoteBranding = BRANDING_CHARGES_ENABLED ? brandingChargesFor(brandedMethods, quoteQty, brandingCustomerType).total : 0;
       const totalBilling = quotePrice
-        ? formatMoney(parseFloat(quotePrice.amount) * quoteQty, quotePrice.currencyCode)
+        ? formatMoney(parseFloat(quotePrice.amount) * quoteQty + quoteBranding, quotePrice.currencyCode)
         : undefined;
 
       const result = await submitCorporateQuote({
@@ -1770,6 +1786,12 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
     }
     if (!selectedVariant.availableForSale) {
       toast.error("Sorry, this option is out of stock.");
+      return;
+    }
+    // Branding charges on, but a needed Shopify service product isn't set
+    // up: never check out without the charge (see branding-pricing.ts).
+    if (BRANDING_CHARGES_ENABLED && !brandingCartLines(brandedMethods, 1, brandingCustomerType, product.name)) {
+      toast.error("Branding charges aren't available for online checkout right now. Please request a quote.");
       return;
     }
     // Loading screen until the browser leaves for Shopify checkout in this
@@ -1898,7 +1920,14 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
         quantity: qty,
         selectedOptions: selectedVariant.selectedOptions ?? [],
         ...(lineAttributes.length ? { lineAttributes } : {}),
-      });
+      }, BRANDING_CHARGES_ENABLED
+        ? {
+            // Branding charge lines next to the product, built for the final
+            // quantity (Shopify's quantity rules may raise it). Shopify prices
+            // them itself, including B2B catalog prices for company carts.
+            extraLines: (finalQty: number) => brandingCartLines(brandedMethods, finalQty, brandingCustomerType, product.name) ?? [],
+          }
+        : undefined);
       if (!checkoutUrl) {
         // createStandaloneCheckout() already shows its own toast on every
         // failure path before returning null -- do not add a second one
@@ -2641,10 +2670,51 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
                       }`}
                     >
                       <span>UV Printing</span>
-                      {!isUvAvailable && <span className="text-[10px] mt-1 font-normal">Min. 25 units</span>}
+                      {!isUvAvailable && <span className="text-[10px] mt-1 font-normal">Min. {UV_MIN_QUANTITY} units</span>}
                     </button>
                   </div>
                 </div>
+
+                {/* Price breakdown: product price and branding charge shown
+                    separately, recalculated on every quantity/method change.
+                    Shopify recalculates both at checkout (branding lines are
+                    real Shopify products priced for this buyer). */}
+                {branding && brandingUnitPrice ? (() => {
+                  const unit = parseFloat(brandingUnitPrice.amount);
+                  const cur = brandingUnitPrice.currencyCode;
+                  const productTotal = unit * quantityNum;
+                  return (
+                    <div data-branding-breakdown className="mb-4 rounded-lg border border-border bg-muted/30 p-3 text-sm lg:[@media(max-height:800px)]:mb-2">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-muted-foreground">Product price</span>
+                        <span className="tabular-nums">{formatMoney(unit, cur)} × {quantityNum} = <span className="font-medium">{formatMoney(productTotal, cur)}</span></span>
+                      </div>
+                      {branding.charges.map((c, i) => (
+                        <div key={i} className="mt-1.5 flex items-baseline justify-between gap-3">
+                          <span className="text-muted-foreground">
+                            {c.method}
+                            {isMultiComponentGiftSet && giftSetComponentsList[customizableComponentIndexes[i] ?? -1] ? ` (${giftSetComponentsList[customizableComponentIndexes[i]!]!.name})` : ""}
+                          </span>
+                          <span className="text-right tabular-nums">
+                            {c.model === "per-unit" ? (
+                              <>{formatMoney(c.rate, cur)} × {c.quantity} = <span className="font-medium">{formatMoney(c.total, cur)}</span></>
+                            ) : (
+                              <>
+                                Setup <span className="font-medium">{formatMoney(c.total, cur)}</span>
+                                <span className="block text-xs text-muted-foreground">≈ {formatMoney(c.effectivePerUnit, cur)} per unit</span>
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                      <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-2 font-semibold">
+                        <span>Total</span>
+                        <span className="tabular-nums">{formatMoney(productTotal + branding.total, cur)}</span>
+                      </div>
+                      {brandingCustomerType === "b2b" ? <p className="mt-1 text-xs text-muted-foreground">Business branding rates applied.</p> : null}
+                    </div>
+                  );
+                })() : null}
 
                 {/* Per-item status/size already live in the Gift Set
                     Components chips above -- this is just the one thing
@@ -3022,6 +3092,20 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
                       <span className="text-muted-foreground">Quantity</span>
                       <span className="font-medium text-right text-foreground [overflow-wrap:anywhere]">{formData.quantity}</span>
                     </div>
+                    {branding && brandingUnitPrice ? (
+                      <>
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pb-3 border-b border-border">
+                          <span className="text-muted-foreground">Branding charges</span>
+                          <span className="font-medium text-right text-foreground tabular-nums">{formatMoney(branding.total, brandingUnitPrice.currencyCode)}</span>
+                        </div>
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pb-3 border-b border-border">
+                          <span className="text-muted-foreground">Total</span>
+                          <span className="font-semibold text-right text-foreground tabular-nums">
+                            {formatMoney(parseFloat(brandingUnitPrice.amount) * quantityNum + branding.total, brandingUnitPrice.currencyCode)}
+                          </span>
+                        </div>
+                      </>
+                    ) : null}
                     <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 pb-3 border-b border-border">
                       <span className="text-muted-foreground">Printing Method</span>
                       {isMultiComponentGiftSet ? (

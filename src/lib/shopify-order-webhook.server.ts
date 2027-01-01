@@ -1,3 +1,4 @@
+import { BRANDING_LINE_PROPERTY } from "@/config/branding-pricing";
 import { escapeHtml } from "./upload-validation";
 // Shopify "orders/paid" webhook handler. Server-only -- never imported by
 // client code. Wired into the global request pipeline from src/start.ts,
@@ -294,10 +295,15 @@ async function processOrderPaid(payload: ShopifyOrderWebhookPayload): Promise<vo
     const customerName = [payload.customer?.first_name, payload.customer?.last_name].filter(Boolean).join(" ") || "—";
     const customerEmail = payload.customer?.email ?? payload.email ?? "—";
     const customerPhone = payload.customer?.phone ?? payload.phone ?? "—";
-    const firstLine = payload.line_items?.[0];
+    // Branding-charge lines (src/config/branding-pricing.ts) are service
+    // fees, not products: never the product name, never counted as units.
+    const productLines = (payload.line_items ?? []).filter(
+      (li) => !(li.properties ?? []).some((p) => p.name === BRANDING_LINE_PROPERTY),
+    );
+    const firstLine = productLines[0];
     const productName = firstLine?.title ?? "—";
     const variant = firstLine?.variant_title;
-    const quantity = payload.line_items?.reduce((sum, li) => sum + (li.quantity ?? 0), 0) ?? firstLine?.quantity ?? 0;
+    const quantity = productLines.reduce((sum, li) => sum + (li.quantity ?? 0), 0);
 
     // Buy Now attaches a compact "_Customization Record" reference as a
     // cart line attribute, which Shopify carries through onto the order's

@@ -1,7 +1,9 @@
 export type PrintingMethodName = "Laser Engraving" | "UV Printing";
 
-/** UV Printing is only offered from this order quantity up (existing rule). */
-export const UV_MIN_QUANTITY = 25;
+/** UV Printing is offered from this order quantity up. Was 25; now available
+ * at any quantity -- B2C pays a one-off setup charge instead (see
+ * src/config/branding-pricing.ts). Kept as a constant so a minimum can return. */
+export const UV_MIN_QUANTITY = 1;
 
 export function isUvAvailableForQuantity(quantity: number): boolean {
   return quantity >= UV_MIN_QUANTITY;

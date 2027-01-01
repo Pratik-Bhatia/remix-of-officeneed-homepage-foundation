@@ -420,3 +420,17 @@ test("a customization record is reusable across two DIFFERENT paid orders only i
   assert.equal(customizationRecords.get(recordA).shopify_order_id, "999020");
   assert.equal(customizationRecords.get(recordB).shopify_order_id, "999021");
 });
+
+test("branding-charge lines are service fees: never the product name and never counted as units", async () => {
+  lastPdfData = null;
+  const res = await postWebhook(baseOrderPayload({
+    id: 999040,
+    line_items: [
+      { title: "Laser Engraving", quantity: 10, price: "20.00", properties: [{ name: "_Branding Charge", value: "Laser Engraving" }, { name: "Branding for", value: "Plain Pen" }] },
+      { title: "Plain Pen", variant_title: "Blue", quantity: 10, price: "99.00" },
+    ],
+  }));
+  assert.equal(res.status, 200);
+  assert.equal(lastPdfData.order.productName, "Plain Pen");
+  assert.equal(lastPdfData.order.quantity, 10);
+});

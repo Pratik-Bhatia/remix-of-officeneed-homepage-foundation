@@ -937,7 +937,14 @@ interface CartStore {
    * Now was clicked. Returns null on any failure (reported via toast
    * inside this function, same pattern as addItem/prepareCheckout).
    */
-  createStandaloneCheckout: (item: Omit<CartItem, "lineId">) => Promise<string | null>;
+  createStandaloneCheckout: (
+    item: Omit<CartItem, "lineId">,
+    options?: {
+      /** Extra lines (e.g. branding charges) built for the final quantity, which
+       * Shopify's quantity rules may raise; each must make it into the cart. */
+      extraLines?: (quantity: number) => Array<{ merchandiseId: string; quantity: number; attributes: Array<{ key: string; value: string }> }>;
+    },
+  ) => Promise<string | null>;
   /** Sets (or replaces) this order's one-time delivery address via
    * cartDeliveryAddressesReplace, by typing out the address fields inline
    * (oneTimeUse: true -- never saved to the customer's own address book).
@@ -1665,7 +1672,7 @@ export const useCartStore = create<CartStore>()(
           }
         },
 
-        createStandaloneCheckout: async (item) => {
+        createStandaloneCheckout: async (item, options) => {
           // Same floor as addItem() -- Buy Now (plain PDP and the
           // Customizer's own Buy Now) both go through this one function.
           // Only a BASELINE (see variantMinimumQuantity's comment) -- the
@@ -1691,13 +1698,15 @@ export const useCartStore = create<CartStore>()(
                   get().discountCodes,
                   useCouponStore.getState().selectedCode,
                 );
+            let extraLines: ReturnType<NonNullable<NonNullable<typeof options>["extraLines"]>> = [];
             const { payload: createPayload } = await runWithQuantityRuleRetry(
               item.variantId,
               item.quantity,
               async (quantity) => {
+                extraLines = options?.extraLines?.(quantity) ?? [];
                 const createData = await cartRequest(CART_CREATE_MUTATION, {
                   input: {
-                    lines: [{ ...lineInputBase, quantity }],
+                    lines: [{ ...lineInputBase, quantity }, ...extraLines],
                     ...(buyerIdentity ? { buyerIdentity } : {}),
                     ...(attributes.length ? { attributes } : {}),
                     ...(promoCode ? { discountCodes: [promoCode] } : {}),
@@ -1719,6 +1728,18 @@ export const useCartStore = create<CartStore>()(
             const { valid } = extractLines(cart);
             if (!valid.some((l) => l.merchandise.id === item.variantId)) {
               toast.error("Sorry, this item is out of stock.");
+              haptic("error");
+              return null;
+            }
+            // Never hand off a checkout missing a required extra line (a
+            // branding charge Shopify couldn't add, e.g. an unpublished
+            // service product): that would sell the branding for free.
+            const missingExtra = extraLines.find(
+              (x) => !valid.some((l) => l.merchandise.id === x.merchandiseId && l.quantity === x.quantity),
+            );
+            if (missingExtra) {
+              console.error("Standalone checkout: extra line missing from Shopify cart", missingExtra.merchandiseId);
+              toast.error("Branding charges couldn't be added to checkout. Please try again or request a quote.");
               haptic("error");
               return null;
             }

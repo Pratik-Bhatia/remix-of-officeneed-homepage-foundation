@@ -3,15 +3,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { UV_MIN_QUANTITY, isUvAvailableForQuantity, resolvePrintingMethod, summarizeComponentMethods } from "./printing-methods.ts";
 
-test("UV needs the existing 25-unit minimum", () => {
-  assert.equal(UV_MIN_QUANTITY, 25);
-  assert.equal(isUvAvailableForQuantity(24), false);
-  assert.equal(isUvAvailableForQuantity(25), true);
+test("UV is available at any quantity (no minimum)", () => {
+  assert.equal(UV_MIN_QUANTITY, 1);
+  assert.equal(isUvAvailableForQuantity(1), true);
+  assert.equal(isUvAvailableForQuantity(10), true);
 });
 
-test("a UV request resolves to UV only at or above the minimum, else Laser", () => {
-  assert.equal(resolvePrintingMethod("UV Printing", 25), "UV Printing");
-  assert.equal(resolvePrintingMethod("UV Printing", 24), "Laser Engraving");
+test("a UV request resolves to UV at any quantity; no request means Laser", () => {
+  assert.equal(resolvePrintingMethod("UV Printing", 1), "UV Printing");
+  assert.equal(resolvePrintingMethod("UV Printing", 24), "UV Printing");
   assert.equal(resolvePrintingMethod("Laser Engraving", 100), "Laser Engraving");
   assert.equal(resolvePrintingMethod(undefined, 100), "Laser Engraving");
 });
