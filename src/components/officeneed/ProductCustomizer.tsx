@@ -341,9 +341,10 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
     flipV: boolean;
     logoPos: { x: number; y: number };
     logoNaturalDims: { w: number; h: number } | null;
-    /** This component's OWN requested printing method (keyed by component id
-     * in componentStates) -- never shared across the set. What is actually
-     * used at the current quantity is resolvePrintingMethod(...). */
+    /** Kept for the snapshot only. A gift set has ONE printing method for the
+     * whole set (userSelectedPrintingMethod): switching components never
+     * restores a per-component method, and getComponentPrintingMethod
+     * always returns the set-wide method. */
     printingMethod: PrintingMethodName;
   };
   const BLANK_COMPONENT_STATE: ComponentCustomization = {
@@ -417,7 +418,9 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
     logoMotionX.set(state.logoPos.x);
     logoMotionY.set(state.logoPos.y);
     setLogoNaturalDims(state.logoNaturalDims);
-    setUserSelectedPrintingMethod(state.printingMethod);
+    // The printing method is set-wide (one method per gift set), so it is
+    // never restored from a component's saved state -- that would let the
+    // diary keep UV while the pen keeps Laser.
     setIsSelected(false);
   };
 
@@ -895,9 +898,9 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
   const quantityNum = parseInt(formData.quantity, 10) || shopifyMinQty;
   const isUvAvailable = isUvAvailableForQuantity(quantityNum);
   const printingMethod = resolvePrintingMethod(userSelectedPrintingMethod, quantityNum);
-  /** The method a given component will actually use at the current quantity. */
-  const getComponentPrintingMethod = (state: ComponentCustomization): PrintingMethodName =>
-    resolvePrintingMethod(state.printingMethod, quantityNum);
+  /** The method a component uses: always the ONE set-wide method (a gift
+   * set is branded with a single method across all its components). */
+  const getComponentPrintingMethod = (_state: ComponentCustomization): PrintingMethodName => printingMethod;
 
   // Branding charges (src/config/branding-pricing.ts). Customer type follows
   // the same effective company location that decides B2B product pricing and
@@ -905,12 +908,10 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
   // account in Business mode pays B2B rates; guests, B2C customers, pending
   // applications and Personal mode pay B2C rates.
   const brandingCustomerType: BrandingCustomerType = quantityRuleCompanyLocationId ? "b2b" : "b2c";
-  // Methods of the branded items (a gift set's customizable components;
-  // anything else is a single logo). Charged PER SET: each distinct method
-  // once per unit/set, never once per item inside the set.
-  const brandedMethods: PrintingMethodName[] = isMultiComponentGiftSet
-    ? customizableComponentIndexes.map((i) => getComponentPrintingMethod(getComponentState(i)))
-    : [printingMethod];
+  // One branding method per product or gift set, charged once per unit/set
+  // (never per component inside a set), so checkout gets exactly one
+  // branding service line.
+  const brandedMethods: PrintingMethodName[] = [printingMethod];
   const brandingUnitPrice = selectedVariant?.price ?? rawProductNode?.priceRange?.minVariantPrice;
   const branding = BRANDING_CHARGES_ENABLED ? brandingChargesFor(brandedMethods, quantityNum, brandingCustomerType) : null;
   /** One submitted string: the shared method, or "Name: Method; ..." when components differ. */
@@ -2644,7 +2645,7 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
                 
                 <div className="mb-4 lg:[@media(max-height:800px)]:mb-2 min-[1300px]:mb-6 space-y-2 lg:[@media(max-height:800px)]:space-y-1 min-[1300px]:space-y-3">
                   <Label className="text-sm font-semibold">
-                    {isMultiComponentGiftSet && activeComponent ? `Printing Method — ${activeComponent.name}` : "Printing Method"}
+                    {isMultiComponentGiftSet ? "Printing Method — whole set" : "Printing Method"}
                   </Label>
                   <div className="grid grid-cols-2 gap-2 min-[1300px]:gap-3">
                     <button
@@ -2696,7 +2697,6 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
                             {c.method}
                             {isMultiComponentGiftSet
                               ? ` (${customizableComponentIndexes
-                                  .filter((ci) => brandedMethods[customizableComponentIndexes.indexOf(ci)] === c.method)
                                   .map((ci) => giftSetComponentsList[ci]?.name)
                                   .filter(Boolean)
                                   .join(", ")}${c.model === "per-unit" ? " · per set" : ""})`

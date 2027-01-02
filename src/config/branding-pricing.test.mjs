@@ -53,6 +53,23 @@ test("the two verified Shopify service variants are connected", () => {
   });
 });
 
+test("one method per gift set, 15 sets: only the selected method is charged, once per set", () => {
+  const cases = [
+    ["b2c", "Laser Engraving", 300, [["L", 15, 20]]],
+    ["b2c", "UV Printing", 500, [["UV", 1, 500]]],
+    ["b2b", "Laser Engraving", 225, [["L", 15, 15]]],
+    ["b2b", "UV Printing", 300, [["UV", 15, 20]]],
+  ];
+  for (const [type, method, total, lines] of cases) {
+    const r = brandingChargesFor([method], 15, type);
+    assert.equal(r.charges.length, 1, `${type} ${method}: one branding line`);
+    assert.equal(r.total, total, `${type} ${method}`);
+    const cart = brandingCartLines([method], 15, type, "Gift Set");
+    assert.deepEqual(cart.map((l) => [l.merchandiseId === BRANDING_VARIANTS.laser ? "L" : "UV", l.quantity, l.expectedUnitPrice]), lines);
+    assert.equal(cart.reduce((s, l) => s + l.quantity * l.expectedUnitPrice, 0), total, "checkout total = customizer total");
+  }
+});
+
 test("Shopify lines: unconfigured variants refuse (never a silent free charge)", () => {
   Object.assign(BRANDING_VARIANTS, { laser: null, uv: null });
   try {
