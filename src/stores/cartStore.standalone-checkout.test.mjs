@@ -54,6 +54,7 @@ let simulateNullCart = false;
 let lastCartCreateLines = null;
 let echoAllLines = false; // return every requested line (branding tests)
 let dropExtraLines = false; // ...except the extra ones (Shopify refusing them)
+let unitPrices = {}; // merchandiseId -> unit price Shopify "charges" (amountPerQuantity)
 
 mock.module("@/lib/shopify", {
   namedExports: {
@@ -84,6 +85,9 @@ mock.module("@/lib/shopify", {
                           id: `gid://shopify/CartLine/${nextCreatedCartId.split("/").pop()}-${i}`,
                           quantity: l.quantity,
                           merchandise: { id: l.merchandiseId, image: null },
+                          ...(unitPrices[l.merchandiseId] != null
+                            ? { cost: { amountPerQuantity: { amount: String(unitPrices[l.merchandiseId]), currencyCode: "INR" } } }
+                            : {}),
                         },
                       })),
                 },
@@ -289,4 +293,80 @@ test("a branding line Shopify didn't add stops the checkout (never sells brandin
   assert.ok(toastErrorCalls.some((m) => /Branding charges/.test(m)));
   echoAllLines = false;
   dropExtraLines = false;
+});
+
+test("a correctly priced branding line checks out, and expectedUnitPrice is never sent to Shopify", async () => {
+  echoAllLines = true;
+  unitPrices = { "gid://shopify/ProductVariant/uv": 500 };
+  toastErrorCalls = [];
+  const url = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 50 }), {
+    extraLines: () => [{ merchandiseId: "gid://shopify/ProductVariant/uv", quantity: 1, attributes: [], expectedUnitPrice: 500 }],
+  });
+  assert.ok(url, "checkout URL returned");
+  assert.equal(toastErrorCalls.length, 0);
+  assert.ok(lastCartCreateLines.every((l) => !("expectedUnitPrice" in l)));
+  echoAllLines = false;
+  unitPrices = {};
+});
+
+test("a branding line Shopify prices differently (B2B catalog price missing) refuses checkout", async () => {
+  echoAllLines = true;
+  // B2B expects ₹20/unit UV, but Shopify applied the ₹500 base price: 50 units would bill ₹25,000.
+  unitPrices = { "gid://shopify/ProductVariant/uv": 500 };
+  toastErrorCalls = [];
+  const url = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 50 }), {
+    extraLines: (q) => [{ merchandiseId: "gid://shopify/ProductVariant/uv", quantity: q, attributes: [], expectedUnitPrice: 20 }],
+  });
+  assert.equal(url, null);
+  assert.ok(toastErrorCalls.some((m) => /Branding charges couldn't be priced/.test(m)));
+  echoAllLines = false;
+  unitPrices = {};
+});
+
+test("a branding line with no price from Shopify refuses checkout", async () => {
+  echoAllLines = true;
+  unitPrices = {};
+  toastErrorCalls = [];
+  const url = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 10 }), {
+    extraLines: (q) => [{ merchandiseId: "gid://shopify/ProductVariant/laser", quantity: q, attributes: [], expectedUnitPrice: 15 }],
+  });
+  assert.equal(url, null);
+  assert.ok(toastErrorCalls.some((m) => /Branding charges/.test(m)));
+  echoAllLines = false;
+});
+
+test("gift set, 10 sets with two branded items: one branding line per service product at the set quantity, price-checked", async () => {
+  const { brandingCartLines, BRANDING_VARIANTS } = await import("../config/branding-pricing.ts");
+  Object.assign(BRANDING_VARIANTS, { laser: "gid://shopify/ProductVariant/laser", uv: "gid://shopify/ProductVariant/uv" });
+  echoAllLines = true;
+  try {
+    const cases = [
+      // [methods of diary + pen, customer type, Shopify's unit prices, expected branding lines]
+      [["Laser Engraving", "Laser Engraving"], "b2c", { "gid://shopify/ProductVariant/laser": 20 }, [["gid://shopify/ProductVariant/laser", 10]]],
+      [["Laser Engraving", "Laser Engraving"], "b2b", { "gid://shopify/ProductVariant/laser": 15 }, [["gid://shopify/ProductVariant/laser", 10]]],
+      [["UV Printing", "UV Printing"], "b2c", { "gid://shopify/ProductVariant/uv": 500 }, [["gid://shopify/ProductVariant/uv", 1]]],
+      [["UV Printing", "UV Printing"], "b2b", { "gid://shopify/ProductVariant/uv": 20 }, [["gid://shopify/ProductVariant/uv", 10]]],
+    ];
+    for (const [methods, type, prices, expectedLines] of cases) {
+      unitPrices = prices;
+      toastErrorCalls = [];
+      const url = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 10 }), {
+        extraLines: (q) => brandingCartLines(methods, q, type, "Gift Set") ?? [],
+      });
+      assert.ok(url, `${type} ${methods[0]}: checkout URL`);
+      assert.deepEqual(lastCartCreateLines.slice(1).map((l) => [l.merchandiseId, l.quantity]), expectedLines, `${type} ${methods[0]}`);
+    }
+    // B2B UV priced at the ₹500 base instead of the ₹20 catalog price is refused.
+    unitPrices = { "gid://shopify/ProductVariant/uv": 500 };
+    toastErrorCalls = [];
+    const refused = await useCartStore.getState().createStandaloneCheckout(buyNowItem({ quantity: 10 }), {
+      extraLines: (q) => brandingCartLines(["UV Printing", "UV Printing"], q, "b2b", "Gift Set") ?? [],
+    });
+    assert.equal(refused, null);
+    assert.ok(toastErrorCalls.some((m) => /Branding charges couldn't be priced/.test(m)));
+  } finally {
+    Object.assign(BRANDING_VARIANTS, { laser: null, uv: null });
+    echoAllLines = false;
+    unitPrices = {};
+  }
 });

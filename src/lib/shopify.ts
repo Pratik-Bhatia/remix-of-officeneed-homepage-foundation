@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { proxyStorefrontRequest } from "@/lib/shopify.functions";
 import { REQUIRED_METAFIELD_IDENTIFIERS } from "@/lib/product-details-schema";
 import { FRAGRANCE_METAFIELD_IDENTIFIERS } from "@/lib/fragrance-fields";
+import { isBrandingServiceProduct } from "@/config/branding-pricing";
 
 // Kept in sync with src/lib/shopify.functions.ts's SHOPIFY_API_VERSION --
 // see that file's comment for the live verification behind this value.
@@ -220,7 +221,8 @@ export async function storefrontApiRequest(query: string, variables: Record<stri
 export async function fetchProducts(first = 100, query?: string, _buyer?: BuyerContext): Promise<ShopifyProduct[]> {
   const variables: Record<string, unknown> = { first, query: query ?? null, after: null };
   const data = await storefrontApiRequest(STOREFRONT_QUERY, variables);
-  return data?.data?.products?.edges ?? [];
+  // Branding service products (laser/UV charges) are checkout-only lines, never shown to shoppers.
+  return ((data?.data?.products?.edges ?? []) as ShopifyProduct[]).filter((e) => !isBrandingServiceProduct(e?.node));
 }
 
 /**
@@ -247,7 +249,7 @@ export async function fetchAllProducts(query?: string, _buyer?: BuyerContext): P
     const products = data?.data?.products;
     const edges: Array<{ cursor: string; node: ShopifyProductNode }> = products?.edges ?? [];
     if (edges.length === 0) break;
-    all.push(...edges.map((e) => ({ node: e.node })));
+    all.push(...edges.filter((e) => !isBrandingServiceProduct(e.node)).map((e) => ({ node: e.node })));
     if (!products?.pageInfo?.hasNextPage) break;
     after = edges[edges.length - 1]?.cursor ?? null;
   }
@@ -258,7 +260,9 @@ export async function fetchAllProducts(query?: string, _buyer?: BuyerContext): P
 export async function fetchProductByHandle(handle: string, _buyer?: BuyerContext): Promise<ShopifyProductNode | null> {
   const variables: Record<string, unknown> = { handle };
   const data = await storefrontApiRequest(PRODUCT_BY_HANDLE_QUERY, variables);
-  return data?.data?.product ?? null;
+  const product = data?.data?.product ?? null;
+  // A branding service product has no product page (treated as not found).
+  return isBrandingServiceProduct(product) ? null : product;
 }
 
 // Building an Intl.NumberFormat is slow, and formatMoney runs for every product
@@ -359,7 +363,7 @@ export async function fetchRelatedProducts(
         const edges = data?.data?.collection?.products?.edges ?? [];
         for (const edge of edges) {
           const node = edge.node;
-          if (!seen.has(node.handle)) {
+          if (!seen.has(node.handle) && !isBrandingServiceProduct(node)) {
             seen.add(node.handle);
             results.push(node);
           }
@@ -384,7 +388,7 @@ export async function fetchRelatedProducts(
       const edges = data?.data?.products?.edges ?? [];
       for (const edge of edges) {
         const node = edge.node;
-        if (!seen.has(node.handle)) {
+        if (!seen.has(node.handle) && !isBrandingServiceProduct(node)) {
           seen.add(node.handle);
           results.push(node);
         }

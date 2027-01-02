@@ -433,4 +433,12 @@ test("branding-charge lines are service fees: never the product name and never c
   assert.equal(res.status, 200);
   assert.equal(lastPdfData.order.productName, "Plain Pen");
   assert.equal(lastPdfData.order.quantity, 10);
+  assert.match(lastEmailHtml, /Branding Charges \(included above\):<\/strong> Laser Engraving × 10 @ INR 20\.00/);
+});
+
+test("an order without branding lines shows no branding-charges row", async () => {
+  lastEmailHtml = null;
+  const res = await postWebhook(baseOrderPayload({ id: 999041, line_items: [{ title: "Plain Pen", quantity: 1, price: "99.00" }] }));
+  assert.equal(res.status, 200);
+  assert.ok(!lastEmailHtml.includes("Branding Charges"));
 });

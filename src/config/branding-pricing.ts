@@ -13,15 +13,29 @@ import type { PrintingMethodName } from "@/lib/printing-methods";
  * is always Shopify's calculation; the rates below are for display and must
  * be kept equal to what is set in Shopify Admin.
  *
- * REQUIRED SHOPIFY SETUP before turning ENABLED on (see the report / README):
- *  - "Laser Engraving" service product: price ₹20, B2B catalog price ₹15.
- *  - "UV Printing" service product with two variants:
- *      setup  -- ₹500, added once per branded component (B2C);
- *      perUnit -- B2B catalog price ₹20, added per unit (B2B). Give it a high
- *                 base price (e.g. ₹500) so it can't undercut the B2C setup.
- *  - Not physical (no shipping), inventory not tracked, published to the
- *    storefront's sales channel; product prices lowered to exclude branding.
- *  Then paste the three variant GIDs below and set ENABLED to true.
+ * REQUIRED SHOPIFY SETUP before turning ENABLED on. Existing product prices
+ * and variants are NOT changed -- they already exclude branding.
+ *  - "Laser Engraving" service product, one (default) variant:
+ *      price ₹20; fixed price ₹15 in every B2B catalog.
+ *      Added with quantity = branded units (B2C and B2B).
+ *  - "UV Printing" service product, one (default) variant:
+ *      price ₹500; fixed price ₹20 in every B2B catalog.
+ *      B2C: added with quantity 1 -> ₹500 per order, whatever the quantity.
+ *      B2B: added with quantity = branded units/sets -> ₹20 per unit/set.
+ *  - Both: not a physical product, inventory not tracked, no quantity rules
+ *    or volume pricing, published to the storefront's sales channel, and
+ *    tagged "branding-service" (hides them from listings and search).
+ *  Then paste the two variant GIDs below and set ENABLED to true.
+ *
+ * GIFT SETS are charged PER SET, not per item inside the set: 10 sets with a
+ * laser-branded diary AND pen are 10 laser units (₹200 B2C), never 20. Each
+ * distinct method used in the set is charged once per set (a set with one
+ * laser item and one UV item pays both, once each).
+ *
+ * Which price applies is decided by Shopify from the cart's verified company
+ * location, never by the browser. createStandaloneCheckout checks each
+ * branding line's unit price against BRANDING_RATES and refuses checkout
+ * on a mismatch (e.g. a B2B catalog missing the fixed price).
  */
 export const BRANDING_CHARGES_ENABLED = false;
 
@@ -39,12 +53,25 @@ export const BRANDING_RATES = {
   },
 } as const satisfies Record<BrandingCustomerType, Record<PrintingMethodName, { model: "per-unit" | "per-order"; amount: number }>>;
 
-/** Shopify variant GIDs of the branding service products (fill in after creating them). */
-export const BRANDING_VARIANTS: { laserPerUnit: string | null; uvSetup: string | null; uvPerUnit: string | null } = {
-  laserPerUnit: null,
-  uvSetup: null,
-  uvPerUnit: null,
+/** Shopify variant GIDs of the two branding service products (fill in after creating them). */
+export const BRANDING_VARIANTS: Record<"laser" | "uv", string | null> = {
+  laser: null,
+  uv: null,
 };
+
+/** Shopify tag on the service products; products carrying it are never listed to shoppers. */
+export const BRANDING_SERVICE_TAG = "branding-service";
+
+/** True for a branding service product (by tag, or by one of the configured variants). */
+export function isBrandingServiceProduct(node: {
+  tags?: readonly string[] | null;
+  variants?: { edges?: ReadonlyArray<{ node?: { id?: string | null } | null }> | null } | null;
+} | null | undefined): boolean {
+  if (!node) return false;
+  if (node.tags?.some((t) => t.trim().toLowerCase() === BRANDING_SERVICE_TAG)) return true;
+  const ids = [BRANDING_VARIANTS.laser, BRANDING_VARIANTS.uv].filter(Boolean);
+  return !!ids.length && !!node.variants?.edges?.some((e) => !!e?.node?.id && ids.includes(e.node.id));
+}
 
 /** Hidden line property marking a branding-charge line (the order webhook skips these as products). */
 export const BRANDING_LINE_PROPERTY = "_Branding Charge";
@@ -69,9 +96,18 @@ export function brandingChargeFor(method: PrintingMethodName, quantity: number, 
   return { method, model, rate: amount, quantity: q, total, effectivePerUnit: Math.round((total / q) * 100) / 100 };
 }
 
-/** Every branded component's charge plus the sum (gift sets brand each component separately). */
+/** Distinct methods, first-seen order: a gift set pays each method once per set, however many items use it. */
+export function distinctBrandingMethods(methods: readonly PrintingMethodName[]): PrintingMethodName[] {
+  return [...new Set(methods)];
+}
+
+/**
+ * One charge per distinct method, at `quantity` = units (or gift sets), plus
+ * the sum. `methods` may list a gift set's branded items; repeats of a
+ * method are not charged again.
+ */
 export function brandingChargesFor(methods: readonly PrintingMethodName[], quantity: number, customerType: BrandingCustomerType): { charges: BrandingCharge[]; total: number } {
-  const charges = methods.map((m) => brandingChargeFor(m, quantity, customerType));
+  const charges = distinctBrandingMethods(methods).map((m) => brandingChargeFor(m, quantity, customerType));
   return { charges, total: charges.reduce((s, c) => s + c.total, 0) };
 }
 
@@ -79,11 +115,14 @@ export interface BrandingCartLine {
   merchandiseId: string;
   quantity: number;
   attributes: Array<{ key: string; value: string }>;
+  /** The unit price Shopify must charge for this line (checked before checkout; not sent to Shopify). */
+  expectedUnitPrice: number;
 }
 
 /**
- * The Shopify cart lines that carry these charges, merged per variant (two
- * laser-engraved components -> one laser line with twice the units). Returns
+ * The Shopify cart lines that carry these charges: at most one line per
+ * service product, with quantity = units/sets (per-unit) or 1 (B2C UV,
+ * per order). Repeated methods in a gift set add nothing. Returns
  * null when a needed variant isn't configured, so the caller refuses to
  * check out rather than silently skipping a charge.
  */
@@ -94,19 +133,18 @@ export function brandingCartLines(
   productName: string,
 ): BrandingCartLine[] | null {
   const q = Math.max(1, Math.floor(quantity));
-  const byVariant = new Map<string, { quantity: number; method: PrintingMethodName }>();
-  for (const method of methods) {
+  const lines: Array<[string, { quantity: number; method: PrintingMethodName }]> = [];
+  for (const method of distinctBrandingMethods(methods)) {
     const { model } = BRANDING_RATES[customerType][method];
-    const variant =
-      method === "Laser Engraving" ? BRANDING_VARIANTS.laserPerUnit : model === "per-order" ? BRANDING_VARIANTS.uvSetup : BRANDING_VARIANTS.uvPerUnit;
+    const variant = method === "Laser Engraving" ? BRANDING_VARIANTS.laser : BRANDING_VARIANTS.uv;
     if (!variant) return null;
-    const units = model === "per-unit" ? q : 1;
-    const prev = byVariant.get(variant);
-    byVariant.set(variant, { quantity: (prev?.quantity ?? 0) + units, method });
+    // Per-order (B2C UV): a single ₹500 unit for the whole order.
+    lines.push([variant, { quantity: model === "per-unit" ? q : 1, method }]);
   }
-  return [...byVariant.entries()].map(([merchandiseId, { quantity: lineQty, method }]) => ({
+  return lines.map(([merchandiseId, { quantity: lineQty, method }]) => ({
     merchandiseId,
     quantity: lineQty,
+    expectedUnitPrice: BRANDING_RATES[customerType][method].amount,
     attributes: [
       { key: BRANDING_LINE_PROPERTY, value: method },
       { key: "Branding for", value: productName },

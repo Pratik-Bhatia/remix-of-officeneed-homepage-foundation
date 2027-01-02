@@ -941,8 +941,10 @@ interface CartStore {
     item: Omit<CartItem, "lineId">,
     options?: {
       /** Extra lines (e.g. branding charges) built for the final quantity, which
-       * Shopify's quantity rules may raise; each must make it into the cart. */
-      extraLines?: (quantity: number) => Array<{ merchandiseId: string; quantity: number; attributes: Array<{ key: string; value: string }> }>;
+       * Shopify's quantity rules may raise; each must make it into the cart.
+       * expectedUnitPrice (not sent to Shopify) must equal the unit price
+       * Shopify charges on the final checkout cart, or checkout is refused. */
+      extraLines?: (quantity: number) => Array<{ merchandiseId: string; quantity: number; attributes: Array<{ key: string; value: string }>; expectedUnitPrice?: number }>;
     },
   ) => Promise<string | null>;
   /** Sets (or replaces) this order's one-time delivery address via
@@ -1706,7 +1708,10 @@ export const useCartStore = create<CartStore>()(
                 extraLines = options?.extraLines?.(quantity) ?? [];
                 const createData = await cartRequest(CART_CREATE_MUTATION, {
                   input: {
-                    lines: [{ ...lineInputBase, quantity }, ...extraLines],
+                    lines: [
+                      { ...lineInputBase, quantity },
+                      ...extraLines.map(({ merchandiseId, quantity: q, attributes: a }) => ({ merchandiseId, quantity: q, attributes: a })),
+                    ],
                     ...(buyerIdentity ? { buyerIdentity } : {}),
                     ...(attributes.length ? { attributes } : {}),
                     ...(promoCode ? { discountCodes: [promoCode] } : {}),
@@ -1761,6 +1766,25 @@ export const useCartStore = create<CartStore>()(
               // A failure here just means checkout proceeds with the
               // cartCreate-time buyerIdentity/pricing instead -- never a
               // reason to fail the whole purchase.
+            }
+
+            // Branding lines must be priced exactly as shown (B2C variant
+            // price vs the B2B catalog's fixed price) on the cart actually
+            // handed to checkout. A mismatch -- e.g. a B2B catalog without
+            // the fixed price, which would bill ₹500 per UV unit -- or a
+            // missing price refuses checkout instead of mischarging.
+            const finalLines = extractLines(cart).valid;
+            const mispriced = extraLines.find((x) => {
+              if (x.expectedUnitPrice == null) return false;
+              const line = finalLines.find((l) => l.merchandise.id === x.merchandiseId);
+              const unit = parseFloat(line?.cost?.amountPerQuantity?.amount ?? "");
+              return !line || line.quantity !== x.quantity || !Number.isFinite(unit) || Math.abs(unit - x.expectedUnitPrice) > 0.005;
+            });
+            if (mispriced) {
+              console.error("Standalone checkout: extra line priced differently than expected", mispriced.merchandiseId);
+              toast.error("Branding charges couldn't be priced correctly. Please try again or request a quote.");
+              haptic("error");
+              return null;
             }
 
             if (promoCode) {

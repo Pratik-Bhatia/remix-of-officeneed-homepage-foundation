@@ -7,6 +7,7 @@ import {
   sitemapXML,
   type SitemapEntry,
 } from "@/lib/sitemap";
+import { isBrandingServiceProduct } from "@/config/branding-pricing";
 
 const BASE_URL = "https://officeneed.store";
 
@@ -31,6 +32,7 @@ const SITEMAP_PRODUCTS_QUERY = /* GraphQL */ `
       edges {
         node {
           handle
+          tags
         }
       }
       pageInfo {
@@ -73,7 +75,7 @@ async function fetchAllProductHandles(): Promise<string[]> {
     const json = (await response.json()) as {
       data?: {
         products?: {
-          edges: Array<{ node: { handle: string } }>;
+          edges: Array<{ node: { handle: string; tags?: string[] } }>;
           pageInfo: { hasNextPage: boolean; endCursor: string | null };
         };
       };
@@ -86,7 +88,8 @@ async function fetchAllProductHandles(): Promise<string[]> {
     if (!products) {
       throw new Error("Shopify sitemap query returned no product data");
     }
-    for (const edge of products.edges) handles.push(edge.node.handle);
+    // Branding service products (checkout-only charges) have no page.
+    for (const edge of products.edges) if (!isBrandingServiceProduct(edge.node)) handles.push(edge.node.handle);
     if (!products.pageInfo.hasNextPage) break;
     cursor = products.pageInfo.endCursor;
     if (!cursor) throw new Error("Shopify sitemap query lost its pagination cursor");

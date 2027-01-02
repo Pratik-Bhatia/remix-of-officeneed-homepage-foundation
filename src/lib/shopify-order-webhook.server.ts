@@ -297,9 +297,11 @@ async function processOrderPaid(payload: ShopifyOrderWebhookPayload): Promise<vo
     const customerPhone = payload.customer?.phone ?? payload.phone ?? "—";
     // Branding-charge lines (src/config/branding-pricing.ts) are service
     // fees, not products: never the product name, never counted as units.
-    const productLines = (payload.line_items ?? []).filter(
-      (li) => !(li.properties ?? []).some((p) => p.name === BRANDING_LINE_PROPERTY),
-    );
+    const isBrandingLine = (li: NonNullable<ShopifyOrderWebhookPayload["line_items"]>[number]) =>
+      (li.properties ?? []).some((p) => p.name === BRANDING_LINE_PROPERTY);
+    const productLines = (payload.line_items ?? []).filter((li) => !isBrandingLine(li));
+    // Listed in the staff email so "Amount Paid" (which includes them) adds up.
+    const brandingLines = (payload.line_items ?? []).filter(isBrandingLine);
     const firstLine = productLines[0];
     const productName = firstLine?.title ?? "—";
     const variant = firstLine?.variant_title;
@@ -402,6 +404,11 @@ async function processOrderPaid(payload: ShopifyOrderWebhookPayload): Promise<vo
       <p><strong>Product:</strong> ${escapeHtml(record?.product_name ?? productName)}${(record?.product_variant ?? variant) ? ` — ${escapeHtml(record?.product_variant ?? variant)}` : ""}</p>
       <p><strong>Quantity:</strong> ${escapeHtml(record?.quantity ?? quantity)}</p>
       <p><strong>Amount Paid:</strong> ${escapeHtml(formatAmount(payload.total_price, payload.currency))}</p>
+      ${brandingLines.length
+        ? `<p><strong>Branding Charges (included above):</strong> ${brandingLines
+            .map((li) => `${escapeHtml(li.title ?? "Branding")} × ${escapeHtml(li.quantity ?? 0)} @ ${escapeHtml(formatAmount(li.price, payload.currency))}`)
+            .join("; ")}</p>`
+        : ""}
       ${record?.logo_filename
         ? `<p><strong>Logo:</strong> ${escapeHtml(record.logo_filename)}${record.logo_width_mm && record.logo_height_mm ? ` (${record.logo_width_mm.toFixed(1)} x ${record.logo_height_mm.toFixed(1)} mm)` : ""}</p>
            <p>Artwork is available only through the admin files page.</p>`

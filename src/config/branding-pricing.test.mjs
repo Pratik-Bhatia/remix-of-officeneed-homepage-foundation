@@ -1,7 +1,7 @@
 // Run with: npx tsx --test src/config/branding-pricing.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { brandingChargeFor, brandingChargesFor, brandingCartLines, BRANDING_VARIANTS, BRANDING_LINE_PROPERTY } from "./branding-pricing.ts";
+import { brandingChargeFor, brandingChargesFor, brandingCartLines, isBrandingServiceProduct, BRANDING_CHARGES_ENABLED, BRANDING_VARIANTS, BRANDING_LINE_PROPERTY } from "./branding-pricing.ts";
 
 test("brief's scenarios: charge per customer type, method and quantity", () => {
   const cases = [
@@ -31,26 +31,74 @@ test("B2C UV is a fixed setup charge shown with its effective per-unit cost", ()
   assert.equal(brandingChargeFor("UV Printing", 3, "b2c").effectivePerUnit, 166.67);
 });
 
-test("gift sets: one charge per branded component", () => {
-  const r = brandingChargesFor(["UV Printing", "Laser Engraving"], 10, "b2c");
-  assert.equal(r.total, 500 + 200);
-  assert.equal(brandingChargesFor(["Laser Engraving", "Laser Engraving"], 10, "b2b").total, 300);
+test("gift sets are charged PER SET: 10 sets of diary + pen, both branded", () => {
+  const both = (m) => [m, m]; // diary and pen, same method
+  assert.equal(brandingChargesFor(both("Laser Engraving"), 10, "b2c").total, 200); // 10 x ₹20
+  assert.equal(brandingChargesFor(both("Laser Engraving"), 10, "b2b").total, 150); // 10 x ₹15
+  assert.equal(brandingChargesFor(both("UV Printing"), 10, "b2c").total, 500); // once per order
+  assert.equal(brandingChargesFor(both("UV Printing"), 10, "b2b").total, 200); // 10 x ₹20
+  // Three branded items in one set still charge once per set.
+  assert.equal(brandingChargesFor(["Laser Engraving", "Laser Engraving", "Laser Engraving"], 10, "b2c").charges.length, 1);
+  // A set using both methods pays each method once per set.
+  assert.equal(brandingChargesFor(["UV Printing", "Laser Engraving", "UV Printing"], 10, "b2c").total, 500 + 200);
+  assert.equal(brandingChargesFor(["UV Printing", "Laser Engraving"], 10, "b2b").total, 200 + 150);
 });
 
 test("Shopify lines: unconfigured variants refuse (never a silent free charge)", () => {
   assert.equal(brandingCartLines(["Laser Engraving"], 10, "b2c", "Pen"), null);
 });
 
-test("Shopify lines: per-unit lines carry the units, the B2C UV setup is one line, merged per variant", () => {
-  Object.assign(BRANDING_VARIANTS, { laserPerUnit: "gid://L", uvSetup: "gid://UVS", uvPerUnit: "gid://UVU" });
+test("Shopify lines: two service products; B2C UV is quantity 1 (₹500/order), B2B UV is per unit (₹20)", () => {
+  Object.assign(BRANDING_VARIANTS, { laser: "gid://L", uv: "gid://UV" });
   try {
-    assert.deepEqual(brandingCartLines(["Laser Engraving"], 10, "b2c", "Pen").map((l) => [l.merchandiseId, l.quantity]), [["gid://L", 10]]);
-    assert.deepEqual(brandingCartLines(["UV Printing"], 50, "b2c", "Pen").map((l) => [l.merchandiseId, l.quantity]), [["gid://UVS", 1]]);
-    assert.deepEqual(brandingCartLines(["UV Printing"], 50, "b2b", "Pen").map((l) => [l.merchandiseId, l.quantity]), [["gid://UVU", 50]]);
-    assert.deepEqual(brandingCartLines(["Laser Engraving", "Laser Engraving"], 10, "b2c", "Set").map((l) => [l.merchandiseId, l.quantity]), [["gid://L", 20]]);
+    const lines = (methods, qty, type) => brandingCartLines(methods, qty, type, "Pen").map((l) => [l.merchandiseId, l.quantity, l.expectedUnitPrice]);
+    assert.deepEqual(lines(["Laser Engraving"], 10, "b2c"), [["gid://L", 10, 20]]);
+    assert.deepEqual(lines(["Laser Engraving"], 10, "b2b"), [["gid://L", 10, 15]]);
+    assert.deepEqual(lines(["UV Printing"], 1, "b2c"), [["gid://UV", 1, 500]]);
+    assert.deepEqual(lines(["UV Printing"], 50, "b2c"), [["gid://UV", 1, 500]]);
+    assert.deepEqual(lines(["UV Printing"], 50, "b2b"), [["gid://UV", 50, 20]]);
+    // Gift sets (10 sets, diary + pen both branded): quantity = sets, one line per service product.
+    assert.deepEqual(lines(["Laser Engraving", "Laser Engraving"], 10, "b2c"), [["gid://L", 10, 20]]);
+    assert.deepEqual(lines(["Laser Engraving", "Laser Engraving"], 10, "b2b"), [["gid://L", 10, 15]]);
+    assert.deepEqual(lines(["UV Printing", "UV Printing"], 10, "b2c"), [["gid://UV", 1, 500]]);
+    assert.deepEqual(lines(["UV Printing", "UV Printing"], 10, "b2b"), [["gid://UV", 10, 20]]);
+    assert.deepEqual(lines(["UV Printing", "Laser Engraving", "UV Printing"], 10, "b2b"), [["gid://UV", 10, 20], ["gid://L", 10, 15]]);
+    assert.deepEqual(lines(["UV Printing", "Laser Engraving"], 10, "b2c"), [["gid://UV", 1, 500], ["gid://L", 10, 20]]);
     const [line] = brandingCartLines(["Laser Engraving"], 3, "b2c", "Pen");
     assert.deepEqual(line.attributes, [{ key: BRANDING_LINE_PROPERTY, value: "Laser Engraving" }, { key: "Branding for", value: "Pen" }]);
+    // Line total = Shopify unit price x quantity matches the displayed charge.
+    // ...including gift sets, where the checkout total must equal the per-set display.
+    const sets = [
+      [["UV Printing"], 50, "b2c"], [["UV Printing"], 50, "b2b"], [["Laser Engraving"], 7, "b2b"],
+      [["Laser Engraving", "Laser Engraving"], 10, "b2c"], [["Laser Engraving", "Laser Engraving"], 10, "b2b"],
+      [["UV Printing", "UV Printing"], 10, "b2c"], [["UV Printing", "UV Printing"], 10, "b2b"],
+      [["UV Printing", "Laser Engraving"], 25, "b2c"], [["UV Printing", "Laser Engraving"], 25, "b2b"],
+    ];
+    const expected = [500, 1000, 105, 200, 150, 500, 200, 1000, 875];
+    sets.forEach(([m, q, t], i) => {
+      const checkout = brandingCartLines(m, q, t, "Set").reduce((s, l) => s + l.quantity * l.expectedUnitPrice, 0);
+      assert.equal(checkout, brandingChargesFor(m, q, t).total, `${t} ${m} x${q}`);
+      assert.equal(checkout, expected[i], `${t} ${m} x${q}`);
+    });
   } finally {
-    Object.assign(BRANDING_VARIANTS, { laserPerUnit: null, uvSetup: null, uvPerUnit: null });
+    Object.assign(BRANDING_VARIANTS, { laser: null, uv: null });
   }
+});
+
+test("service products are recognised by tag or configured variant, never ordinary products", () => {
+  assert.equal(isBrandingServiceProduct({ tags: ["Branding-Service"] }), true);
+  assert.equal(isBrandingServiceProduct({ tags: ["pens", "corporate"] }), false);
+  assert.equal(isBrandingServiceProduct(null), false);
+  assert.equal(isBrandingServiceProduct({ tags: [], variants: { edges: [{ node: { id: "gid://UV" } }] } }), false);
+  Object.assign(BRANDING_VARIANTS, { uv: "gid://UV" });
+  try {
+    assert.equal(isBrandingServiceProduct({ tags: [], variants: { edges: [{ node: { id: "gid://UV" } }] } }), true);
+    assert.equal(isBrandingServiceProduct({ tags: [], variants: { edges: [{ node: { id: "gid://other" } }] } }), false);
+  } finally {
+    Object.assign(BRANDING_VARIANTS, { uv: null });
+  }
+});
+
+test("the mechanism ships switched off", () => {
+  assert.equal(BRANDING_CHARGES_ENABLED, false);
 });

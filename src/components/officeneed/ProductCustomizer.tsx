@@ -905,8 +905,9 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
   // account in Business mode pays B2B rates; guests, B2C customers, pending
   // applications and Personal mode pay B2C rates.
   const brandingCustomerType: BrandingCustomerType = quantityRuleCompanyLocationId ? "b2b" : "b2c";
-  // One branding job per branded component (a gift set brands each of its
-  // customizable components; anything else is a single logo).
+  // Methods of the branded items (a gift set's customizable components;
+  // anything else is a single logo). Charged PER SET: each distinct method
+  // once per unit/set, never once per item inside the set.
   const brandedMethods: PrintingMethodName[] = isMultiComponentGiftSet
     ? customizableComponentIndexes.map((i) => getComponentPrintingMethod(getComponentState(i)))
     : [printingMethod];
@@ -2693,7 +2694,13 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
                         <div key={i} className="mt-1.5 flex items-baseline justify-between gap-3">
                           <span className="text-muted-foreground">
                             {c.method}
-                            {isMultiComponentGiftSet && giftSetComponentsList[customizableComponentIndexes[i] ?? -1] ? ` (${giftSetComponentsList[customizableComponentIndexes[i]!]!.name})` : ""}
+                            {isMultiComponentGiftSet
+                              ? ` (${customizableComponentIndexes
+                                  .filter((ci) => brandedMethods[customizableComponentIndexes.indexOf(ci)] === c.method)
+                                  .map((ci) => giftSetComponentsList[ci]?.name)
+                                  .filter(Boolean)
+                                  .join(", ")}${c.model === "per-unit" ? " · per set" : ""})`
+                              : ""}
                           </span>
                           <span className="text-right tabular-nums">
                             {c.model === "per-unit" ? (
