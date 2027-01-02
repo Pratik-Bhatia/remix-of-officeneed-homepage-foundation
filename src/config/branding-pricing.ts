@@ -37,7 +37,7 @@ import type { PrintingMethodName } from "@/lib/printing-methods";
  * branding line's unit price against BRANDING_RATES and refuses checkout
  * on a mismatch (e.g. a B2B catalog missing the fixed price).
  */
-export const BRANDING_CHARGES_ENABLED = false;
+export const BRANDING_CHARGES_ENABLED = true;
 
 export type BrandingCustomerType = "b2c" | "b2b";
 

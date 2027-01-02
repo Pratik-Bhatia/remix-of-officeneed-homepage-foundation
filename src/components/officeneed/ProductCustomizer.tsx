@@ -2675,6 +2675,27 @@ export function ProductCustomizer({ product, selectedVariant, open, onOpenChange
                       {!isUvAvailable && <span className="text-[10px] mt-1 font-normal">Min. {UV_MIN_QUANTITY} units</span>}
                     </button>
                   </div>
+                  {/* Rate of the ONE selected method (same calculation as the
+                      breakdown and the Shopify service line), shown only when
+                      branding charges are switched on so it always matches
+                      what checkout actually adds. */}
+                  {branding?.charges[0] ? (() => {
+                    const c = branding.charges[0];
+                    const cur = brandingUnitPrice?.currencyCode ?? "INR";
+                    const unitWord = isMultiComponentGiftSet ? "set" : "unit";
+                    return (
+                      <p data-branding-rate className="text-xs text-muted-foreground">
+                        {c.method}:{" "}
+                        <span className="font-semibold text-foreground tabular-nums">
+                          {formatMoney(c.rate, cur)} / {c.model === "per-order" ? "order" : unitWord}
+                        </span>
+                        {c.model === "per-order"
+                          ? " · fixed setup charge, any quantity"
+                          : ` · ${formatMoney(c.total, cur)} for ${c.quantity} ${unitWord}${c.quantity === 1 ? "" : "s"}`}
+                        {brandingCustomerType === "b2b" ? " · Business rate" : ""}
+                      </p>
+                    );
+                  })() : null}
                 </div>
 
                 {/* Price breakdown: product price and branding charge shown
