@@ -44,8 +44,22 @@ test("gift sets are charged PER SET: 10 sets of diary + pen, both branded", () =
   assert.equal(brandingChargesFor(["UV Printing", "Laser Engraving"], 10, "b2b").total, 200 + 150);
 });
 
+const CONFIGURED = { ...BRANDING_VARIANTS };
+
+test("the two verified Shopify service variants are connected", () => {
+  assert.deepEqual(CONFIGURED, {
+    laser: "gid://shopify/ProductVariant/68754779832413",
+    uv: "gid://shopify/ProductVariant/68754780684381",
+  });
+});
+
 test("Shopify lines: unconfigured variants refuse (never a silent free charge)", () => {
-  assert.equal(brandingCartLines(["Laser Engraving"], 10, "b2c", "Pen"), null);
+  Object.assign(BRANDING_VARIANTS, { laser: null, uv: null });
+  try {
+    assert.equal(brandingCartLines(["Laser Engraving"], 10, "b2c", "Pen"), null);
+  } finally {
+    Object.assign(BRANDING_VARIANTS, CONFIGURED);
+  }
 });
 
 test("Shopify lines: two service products; B2C UV is quantity 1 (₹500/order), B2B UV is per unit (₹20)", () => {
@@ -81,7 +95,7 @@ test("Shopify lines: two service products; B2C UV is quantity 1 (₹500/order), 
       assert.equal(checkout, expected[i], `${t} ${m} x${q}`);
     });
   } finally {
-    Object.assign(BRANDING_VARIANTS, { laser: null, uv: null });
+    Object.assign(BRANDING_VARIANTS, CONFIGURED);
   }
 });
 
@@ -95,7 +109,7 @@ test("service products are recognised by tag or configured variant, never ordina
     assert.equal(isBrandingServiceProduct({ tags: [], variants: { edges: [{ node: { id: "gid://UV" } }] } }), true);
     assert.equal(isBrandingServiceProduct({ tags: [], variants: { edges: [{ node: { id: "gid://other" } }] } }), false);
   } finally {
-    Object.assign(BRANDING_VARIANTS, { uv: null });
+    Object.assign(BRANDING_VARIANTS, CONFIGURED);
   }
 });
 

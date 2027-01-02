@@ -55,8 +55,10 @@ export const BRANDING_RATES = {
 
 /** Shopify variant GIDs of the two branding service products (fill in after creating them). */
 export const BRANDING_VARIANTS: Record<"laser" | "uv", string | null> = {
-  laser: null,
-  uv: null,
+  // "Laser Engraving" (handle laser-engraving): ₹20, B2B catalog ₹15 -- verified 2027-01-02.
+  laser: "gid://shopify/ProductVariant/68754779832413",
+  // "UV Printing" (handle laser-engraving-copy): ₹500, B2B catalog ₹20 -- verified 2027-01-02.
+  uv: "gid://shopify/ProductVariant/68754780684381",
 };
 
 /** Shopify tag on the service products; products carrying it are never listed to shoppers. */

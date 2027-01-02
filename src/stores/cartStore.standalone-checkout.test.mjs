@@ -337,6 +337,7 @@ test("a branding line with no price from Shopify refuses checkout", async () => 
 
 test("gift set, 10 sets with two branded items: one branding line per service product at the set quantity, price-checked", async () => {
   const { brandingCartLines, BRANDING_VARIANTS } = await import("../config/branding-pricing.ts");
+  const configured = { ...BRANDING_VARIANTS };
   Object.assign(BRANDING_VARIANTS, { laser: "gid://shopify/ProductVariant/laser", uv: "gid://shopify/ProductVariant/uv" });
   echoAllLines = true;
   try {
@@ -365,7 +366,7 @@ test("gift set, 10 sets with two branded items: one branding line per service pr
     assert.equal(refused, null);
     assert.ok(toastErrorCalls.some((m) => /Branding charges couldn't be priced/.test(m)));
   } finally {
-    Object.assign(BRANDING_VARIANTS, { laser: null, uv: null });
+    Object.assign(BRANDING_VARIANTS, configured);
     echoAllLines = false;
     unitPrices = {};
   }
