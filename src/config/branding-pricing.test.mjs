@@ -113,6 +113,8 @@ test("service products are recognised by tag or configured variant, never ordina
   }
 });
 
-test("the mechanism ships switched off", () => {
-  assert.equal(BRANDING_CHARGES_ENABLED, false);
+test("when switched on, both service variants are configured (Buy Now never blocked by missing setup)", () => {
+  if (!BRANDING_CHARGES_ENABLED) return;
+  assert.ok(BRANDING_VARIANTS.laser && BRANDING_VARIANTS.uv);
+  for (const t of ["b2c", "b2b"]) for (const m of ["Laser Engraving", "UV Printing"]) assert.ok(brandingCartLines([m], 1, t, "x"));
 });
